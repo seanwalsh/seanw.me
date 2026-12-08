@@ -1,0 +1,2 @@
+{"id":"int-c2f02d6b7e079cef4005454ab48332e4","kind":"field_change","created_at":"2026-12-08T12:38:38.17594Z","actor":"Sean Walsh","issue_id":"seanw-l83","extra":{"field":"status","new_value":"in_progress","old_value":"open"}}
+{"id":"int-914ff1516097e328894ef808ac66b1d8","kind":"field_change","created_at":"2026-12-08T12:50:05.818149Z","actor":"Sean Walsh","issue_id":"seanw-l83","extra":{"field":"status","new_value":"closed","old_value":"in_progress","reason":"Merged in PR #4 and deployed"}}

@@ -1,7 +1,7 @@
 import "server-only";
 import type { ListItem } from "@/components/files/file-list";
 import { presignView } from "@/lib/files/s3";
-import { formatBytes, isImage, thumbKey, typeOfMime, type FileRow } from "@/lib/files/shared";
+import { formatBytes, hasThumbnail, thumbKey, typeOfMime, type FileRow } from "@/lib/files/shared";
 import { formatDate } from "@/lib/format";
 
 export function toListItems(rows: FileRow[], tagHref: (tag: string) => string): Promise<ListItem[]> {
@@ -15,7 +15,7 @@ export function toListItems(rows: FileRow[], tagHref: (tag: string) => string): 
       dimensions: f.width ? `${f.width} × ${f.height}` : "",
       added: formatDate(f.created_at),
       tags: f.tags.map((name) => ({ name, href: tagHref(name) })),
-      thumbUrl: isImage(f.mime_type) ? await presignView(thumbKey(f.hash, "sm")) : null,
+      thumbUrl: hasThumbnail(f) ? await presignView(thumbKey(f.hash, "sm")) : null,
     })),
   );
 }
