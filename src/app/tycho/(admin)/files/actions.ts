@@ -38,7 +38,7 @@ export async function prepareUpload(info: UploadInfo, batch: Batch): Promise<Pre
   const { supabase } = await requireAdmin();
   if (!HASH_PATTERN.test(info.hash)) return { status: "error", error: "Bad file hash" };
   if (!(info.type in IMAGE_TYPES)) return { status: "error", error: "Only JPEG, PNG, WebP, GIF and AVIF images" };
-  if (!(info.size > 0 && info.size <= MAX_BYTES)) return { status: "error", error: "Images must be 25 MB or smaller" };
+  if (!(info.size > 0 && info.size <= MAX_BYTES)) return { status: "error", error: "Images must be 50 MB or smaller" };
 
   try {
     const existing = await supabase.from("files").select("id").eq("hash", info.hash).maybeSingle();

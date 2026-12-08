@@ -33,7 +33,7 @@ export function Uploader({ collections, collectionId }: { collections: Collectio
       const error = !(file.type in IMAGE_TYPES)
         ? "Only JPEG, PNG, WebP, GIF and AVIF images"
         : file.size > MAX_BYTES
-          ? "Larger than 25 MB"
+          ? "Larger than 50 MB"
           : undefined;
       return { key: nextKey.current++, file, status: error ? "error" : "ready", error };
     });
@@ -89,7 +89,7 @@ export function Uploader({ collections, collectionId }: { collections: Collectio
         className={`card block cursor-pointer border-2 border-dashed p-8 text-center text-sm focus-within:border-accent ${over ? "border-accent bg-accent/10" : ""}`}
       >
         <span className="font-medium">Drop images here, or click to choose</span>
-        <span className="mt-1 block text-xs text-muted">JPEG, PNG, WebP, GIF or AVIF, up to 25 MB each</span>
+        <span className="mt-1 block text-xs text-muted">JPEG, PNG, WebP, GIF or AVIF, up to 50 MB each</span>
         <input
           type="file"
           multiple

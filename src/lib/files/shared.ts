@@ -8,7 +8,7 @@ export const IMAGE_TYPES: Record<string, string> = {
   "image/avif": "AVIF",
 };
 export const ACCEPT = Object.keys(IMAGE_TYPES).join(",");
-export const MAX_BYTES = 25 * 1024 * 1024;
+export const MAX_BYTES = 50 * 1024 * 1024;
 export const HASH_PATTERN = /^[0-9a-f]{64}$/;
 
 export type FileRow = {
