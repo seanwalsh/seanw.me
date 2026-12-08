@@ -14,7 +14,7 @@ export type ListItem = {
   dimensions: string;
   added: string;
   tags: { name: string; href: string }[];
-  thumbUrl: string;
+  thumbUrl: string | null;
 };
 
 export function FileList({
@@ -148,8 +148,12 @@ export function FileList({
               onChange={() => setSelected(ids.includes(f.id) ? ids.filter((i) => i !== f.id) : [...ids, f.id])}
             />
             <Link href={`/tycho/files/${f.id}`} tabIndex={-1} aria-hidden>
-              {/* eslint-disable-next-line @next/next/no-img-element -- presigned S3 URL, already a thumbnail */}
-              <img src={f.thumbUrl} alt="" width={56} height={56} loading="lazy" className="size-14 rounded-md bg-subtle object-cover" />
+              {f.thumbUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element -- presigned S3 URL, already a thumbnail
+                <img src={f.thumbUrl} alt="" width={56} height={56} loading="lazy" className="size-14 rounded-md bg-subtle object-cover" />
+              ) : (
+                <span className="flex size-14 items-center justify-center rounded-md bg-subtle text-xs font-semibold text-muted">{f.type}</span>
+              )}
             </Link>
             <div className="min-w-0 flex-1">
               <Link href={`/tycho/files/${f.id}`} className="block truncate font-medium hover:underline">
@@ -159,7 +163,7 @@ export function FileList({
               <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted">
                 <span>{f.type}</span>
                 <span>{f.size}</span>
-                <span>{f.dimensions}</span>
+                {f.dimensions && <span>{f.dimensions}</span>}
                 <span>{f.added}</span>
                 {f.tags.map((t) => (
                   <Link key={t.name} href={t.href} className="hover:text-fg">

@@ -1,13 +1,61 @@
 // Safe to import from both server and client code.
 
-export const IMAGE_TYPES: Record<string, string> = {
-  "image/jpeg": "JPEG",
-  "image/png": "PNG",
-  "image/webp": "WebP",
-  "image/gif": "GIF",
-  "image/avif": "AVIF",
+export const CATEGORIES = {
+  image: "Images",
+  document: "Documents",
+  ebook: "Ebooks",
+  audio: "Audio",
+  video: "Video",
+} as const;
+export type Category = keyof typeof CATEGORIES;
+export type FileType = { mime: string; label: string; category: Category };
+
+const type = (category: Category, label: string, mime: string): FileType => ({ category, label, mime });
+
+// Keyed by extension: browsers often report no MIME type for ebooks and some media.
+const BY_EXTENSION: Record<string, FileType> = {
+  jpg: type("image", "JPEG", "image/jpeg"),
+  jpeg: type("image", "JPEG", "image/jpeg"),
+  png: type("image", "PNG", "image/png"),
+  webp: type("image", "WebP", "image/webp"),
+  gif: type("image", "GIF", "image/gif"),
+  avif: type("image", "AVIF", "image/avif"),
+  tif: type("image", "TIFF", "image/tiff"),
+  tiff: type("image", "TIFF", "image/tiff"),
+  svg: type("image", "SVG", "image/svg+xml"),
+  pdf: type("document", "PDF", "application/pdf"),
+  epub: type("ebook", "EPUB", "application/epub+zip"),
+  mobi: type("ebook", "MOBI", "application/x-mobipocket-ebook"),
+  azw: type("ebook", "AZW", "application/vnd.amazon.ebook"),
+  azw3: type("ebook", "AZW3", "application/vnd.amazon.mobi8-ebook"),
+  fb2: type("ebook", "FB2", "application/x-fictionbook+xml"),
+  cbz: type("ebook", "CBZ", "application/vnd.comicbook+zip"),
+  cbr: type("ebook", "CBR", "application/vnd.comicbook-rar"),
+  mp3: type("audio", "MP3", "audio/mpeg"),
+  wav: type("audio", "WAV", "audio/wav"),
+  m4a: type("audio", "M4A", "audio/mp4"),
+  aac: type("audio", "AAC", "audio/aac"),
+  flac: type("audio", "FLAC", "audio/flac"),
+  ogg: type("audio", "OGG", "audio/ogg"),
+  mp4: type("video", "MP4", "video/mp4"),
+  m4v: type("video", "M4V", "video/x-m4v"),
+  mov: type("video", "MOV", "video/quicktime"),
+  avi: type("video", "AVI", "video/x-msvideo"),
+  mkv: type("video", "MKV", "video/x-matroska"),
+  webm: type("video", "WebM", "video/webm"),
 };
-export const ACCEPT = Object.keys(IMAGE_TYPES).join(",");
+
+export const typeOfName = (filename: string): FileType | undefined => {
+  const ext = filename.split(".").pop()?.toLowerCase() ?? "";
+  return Object.hasOwn(BY_EXTENSION, ext) ? BY_EXTENSION[ext] : undefined;
+};
+
+/** One entry per MIME type, for labels and filters. */
+export const TYPES: FileType[] = [...new Map(Object.values(BY_EXTENSION).map((t) => [t.mime, t])).values()];
+export const typeOfMime = (mime: string) => TYPES.find((t) => t.mime === mime);
+export const isImage = (mime: string) => typeOfMime(mime)?.category === "image";
+
+export const ACCEPT = Object.keys(BY_EXTENSION).map((e) => `.${e}`).join(",");
 export const MAX_BYTES = 50 * 1024 * 1024;
 export const HASH_PATTERN = /^[0-9a-f]{64}$/;
 

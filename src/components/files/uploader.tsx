@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { finalizeUpload, prepareUpload } from "@/app/tycho/(admin)/files/actions";
-import { ACCEPT, formatBytes, IMAGE_TYPES, MAX_BYTES, titleFromFilename, type Collection } from "@/lib/files/shared";
+import { ACCEPT, formatBytes, MAX_BYTES, titleFromFilename, typeOfName, type Collection } from "@/lib/files/shared";
 
 type Status = "ready" | "uploading" | "done" | "duplicate" | "error";
 type Item = { key: number; file: File; status: Status; error?: string };
@@ -23,15 +23,15 @@ async function sha256(file: File) {
 export function Uploader({ collections, collectionId }: { collections: Collection[]; collectionId?: string }) {
   const [items, setItems] = useState<Item[]>([]);
   const [tags, setTags] = useState("");
-  const [collection, setCollection] = useState(collectionId ?? "");
+  const [chosen, setChosen] = useState<string[]>(collectionId ? [collectionId] : []);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const nextKey = useRef(0);
 
   const add = (files: FileList | null) => {
     const added = Array.from(files ?? []).map((file): Item => {
-      const error = !(file.type in IMAGE_TYPES)
-        ? "Only JPEG, PNG, WebP, GIF and AVIF images"
+      const error = !typeOfName(file.name)
+        ? "Unsupported file type"
         : file.size > MAX_BYTES
           ? "Larger than 50 MB"
           : undefined;
@@ -47,13 +47,13 @@ export function Uploader({ collections, collectionId }: { collections: Collectio
   async function uploadOne({ key, file }: Item) {
     update(key, { status: "uploading" });
     try {
-      const info = { hash: await sha256(file), filename: file.name, type: file.type, size: file.size };
-      const batch = { tags, collectionId: collection };
+      const info = { hash: await sha256(file), filename: file.name, size: file.size };
+      const batch = { tags, collectionIds: chosen };
       const prepared = await prepareUpload(info, batch);
       if (prepared.status === "error") return update(key, { status: "error", error: prepared.error });
       if (prepared.status === "duplicate") return update(key, { status: "duplicate" });
 
-      const put = await fetch(prepared.url, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
+      const put = await fetch(prepared.url, { method: "PUT", body: file, headers: { "Content-Type": prepared.contentType } });
       if (!put.ok) return update(key, { status: "error", error: `Storage rejected the upload (${put.status})` });
 
       const { error } = await finalizeUpload(info, batch);
@@ -63,16 +63,23 @@ export function Uploader({ collections, collectionId }: { collections: Collectio
     }
   }
 
+  // Batch settings never carry over to the next batch.
+  const clearSettings = () => {
+    setTags("");
+    setChosen([]);
+  };
+
   async function uploadAll() {
     setBusy(true);
     for (const item of items.filter((i) => i.status === "ready")) await uploadOne(item);
+    clearSettings();
     setBusy(false);
   }
 
   const ready = items.filter((i) => i.status === "ready").length;
 
   return (
-    <section aria-label="Upload images" className="space-y-3">
+    <section aria-label="Upload files" className="space-y-3">
       <label
         onDragOver={(e) => {
           e.preventDefault();
@@ -88,8 +95,8 @@ export function Uploader({ collections, collectionId }: { collections: Collectio
         }}
         className={`card block cursor-pointer border-2 border-dashed p-8 text-center text-sm focus-within:border-accent ${over ? "border-accent bg-accent/10" : ""}`}
       >
-        <span className="font-medium">Drop images here, or click to choose</span>
-        <span className="mt-1 block text-xs text-muted">JPEG, PNG, WebP, GIF or AVIF, up to 50 MB each</span>
+        <span className="font-medium">Drop files here, or click to choose</span>
+        <span className="mt-1 block text-xs text-muted">Images, PDFs, ebooks, audio and video, up to 50 MB each</span>
         <input
           type="file"
           multiple
@@ -120,7 +127,11 @@ export function Uploader({ collections, collectionId }: { collections: Collectio
                     type="button"
                     className="btn-ghost px-2 py-1"
                     aria-label={`Remove ${i.file.name} from this list`}
-                    onClick={() => setItems((prev) => prev.filter((p) => p.key !== i.key))}
+                    onClick={() => {
+                      const rest = items.filter((p) => p.key !== i.key);
+                      setItems(rest);
+                      if (!rest.length) clearSettings();
+                    }}
                   >
                     ✕
                   </button>
@@ -135,21 +146,25 @@ export function Uploader({ collections, collectionId }: { collections: Collectio
               </label>
               <input id="batch-tags" className="input" value={tags} disabled={busy} autoComplete="off" onChange={(e) => setTags(e.target.value)} />
             </div>
-            <div>
-              <label htmlFor="batch-collection" className="label">
-                Collection
-              </label>
-              <select id="batch-collection" className="input" value={collection} disabled={busy} onChange={(e) => setCollection(e.target.value)}>
-                <option value="">None</option>
-                {collections.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {collections.length > 0 && (
+              <fieldset className="w-full" disabled={busy}>
+                <legend className="label">Collections</legend>
+                <div className="flex max-h-32 flex-wrap gap-x-4 gap-y-2 overflow-y-auto text-sm">
+                  {collections.map((c) => (
+                    <label key={c.id} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={chosen.includes(c.id)}
+                        onChange={(e) => setChosen(e.target.checked ? [...chosen, c.id] : chosen.filter((id) => id !== c.id))}
+                      />
+                      {c.name}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             <button type="button" className="btn-primary" disabled={busy || ready === 0} onClick={uploadAll}>
-              {busy ? "Uploading…" : `Upload ${ready} ${ready === 1 ? "image" : "images"}`}
+              {busy ? "Uploading…" : `Upload ${ready} ${ready === 1 ? "file" : "files"}`}
             </button>
           </div>
         </div>
