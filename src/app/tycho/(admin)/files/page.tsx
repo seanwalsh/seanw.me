@@ -4,7 +4,7 @@ import { FileList } from "@/components/files/file-list";
 import { Uploader } from "@/components/files/uploader";
 import { requireAdmin } from "@/lib/auth";
 import { toListItems } from "@/lib/files/list";
-import { IMAGE_TYPES, type Collection, type FileRow } from "@/lib/files/shared";
+import { CATEGORIES, TYPES, type Collection, type FileRow } from "@/lib/files/shared";
 import { formatNumber } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Files" };
@@ -34,7 +34,9 @@ export default async function Files({ searchParams }: { searchParams: Promise<Se
   const { supabase } = await requireAdmin();
 
   const sort = SORTS[sp.sort && Object.hasOwn(SORTS, sp.sort) ? (sp.sort as SortKey) : "newest"];
-  const type = sp.type && Object.hasOwn(IMAGE_TYPES, sp.type) ? sp.type : "";
+  // `type` is either a category ("audio") or one MIME type.
+  const mimes = TYPES.filter((t) => t.category === sp.type || t.mime === sp.type).map((t) => t.mime);
+  const type = mimes.length ? sp.type! : "";
   const activeTags = sp.tags?.split(",").filter(Boolean) ?? [];
   const page = Math.max(1, Math.floor(Number(sp.page)) || 1);
 
@@ -46,7 +48,7 @@ export default async function Files({ searchParams }: { searchParams: Promise<Se
     .order("id")
     .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
   if (sp.collection) query = query.eq("collection_files.collection_id", sp.collection);
-  if (type) query = query.eq("mime_type", type);
+  if (type) query = query.in("mime_type", mimes);
   if (activeTags.length) query = query.contains("tags", activeTags);
 
   const [files, tagRows, collectionRows] = await Promise.all([
@@ -88,10 +90,15 @@ export default async function Files({ searchParams }: { searchParams: Promise<Se
           </label>
           <select id="type" name="type" defaultValue={type} className="input">
             <option value="">All types</option>
-            {Object.entries(IMAGE_TYPES).map(([mime, label]) => (
-              <option key={mime} value={mime}>
-                {label}
-              </option>
+            {Object.entries(CATEGORIES).map(([category, name]) => (
+              <optgroup key={category} label={name}>
+                <option value={category}>All {name.toLowerCase()}</option>
+                {TYPES.filter((t) => t.category === category).map((t) => (
+                  <option key={t.mime} value={t.mime}>
+                    {t.label}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </div>
@@ -157,7 +164,7 @@ export default async function Files({ searchParams }: { searchParams: Promise<Se
       {error && <p className="text-sm text-danger">{error.message}</p>}
       {!error && rows.length === 0 && (
         <div className="card p-10 text-center text-sm text-muted">
-          {filtered ? "No files match these filters." : "No files yet. Drop an image above to start."}
+          {filtered ? "No files match these filters." : "No files yet. Drop a file above to start."}
         </div>
       )}
       <FileList items={items} collections={collections} collectionId={current?.id} />

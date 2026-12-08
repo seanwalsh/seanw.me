@@ -6,6 +6,8 @@ const MIME_BY_FORMAT: Record<string, string> = {
   png: "image/png",
   webp: "image/webp",
   gif: "image/gif",
+  tiff: "image/tiff",
+  svg: "image/svg+xml",
   heif: "image/avif", // sharp reports AVIF as heif + av1
 };
 
@@ -52,9 +54,12 @@ export async function processImage(data: Buffer): Promise<ProcessedImage> {
   }
   if (meta.space) metadata.ColorSpace = meta.space;
   if (meta.density) metadata.DPI = meta.density;
-  if ((meta.pages ?? 1) > 1) metadata.Animated = true;
+  if ((meta.format === "gif" || meta.format === "webp") && (meta.pages ?? 1) > 1) metadata.Animated = true;
 
-  const base = () => sharp(data).rotate(); // apply EXIF orientation
+  // SVG is rasterised at whatever density makes the preview sharp, however small the drawing.
+  const density =
+    meta.format === "svg" ? Math.min(2400, Math.max(1, (72 * 800) / Math.max(meta.width, height))) : undefined;
+  const base = () => sharp(data, { density }).rotate(); // apply EXIF orientation
   const [thumbSm, thumbMd] = await Promise.all([
     base().resize(160, 160, { fit: "cover" }).webp({ quality: 75 }).toBuffer(),
     base().resize(800, 800, { fit: "inside", withoutEnlargement: true }).webp({ quality: 80 }).toBuffer(),

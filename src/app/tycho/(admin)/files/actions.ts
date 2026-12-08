@@ -3,14 +3,14 @@
 import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
-import { processImage } from "@/lib/files/image";
+import { processImage, type ProcessedImage } from "@/lib/files/image";
 import { deleteObject, getObject, presignUpload, putObject } from "@/lib/files/s3";
-import { HASH_PATTERN, IMAGE_TYPES, MAX_BYTES, originalKey, thumbKey, titleFromFilename } from "@/lib/files/shared";
+import { HASH_PATTERN, MAX_BYTES, originalKey, thumbKey, titleFromFilename, typeOfName } from "@/lib/files/shared";
 import { parseTags } from "@/lib/tags";
 
 type Supabase = Awaited<ReturnType<typeof requireAdmin>>["supabase"];
-export type UploadInfo = { hash: string; filename: string; type: string; size: number };
-export type Batch = { tags: string; collectionId: string };
+export type UploadInfo = { hash: string; filename: string; size: number };
+export type Batch = { tags: string; collectionIds: string[] };
 
 const refresh = () => revalidatePath("/tycho/files", "layout");
 
@@ -21,24 +21,26 @@ function check(error: { message: string } | null) {
 async function applyBatch(supabase: Supabase, id: string, batch: Batch) {
   const tags = parseTags(batch.tags);
   if (tags.length) check((await supabase.rpc("add_file_tags", { p_ids: [id], p_tags: tags })).error);
-  if (batch.collectionId) {
+  if (batch.collectionIds.length) {
     check(
-      (await supabase
-        .from("collection_files")
-        .upsert({ collection_id: batch.collectionId, file_id: id }, { ignoreDuplicates: true })).error,
+      (await supabase.from("collection_files").upsert(
+        batch.collectionIds.map((collection_id) => ({ collection_id, file_id: id })),
+        { ignoreDuplicates: true },
+      )).error,
     );
   }
 }
 
 // Upload errors are returned, not thrown: Next hides thrown messages in production.
-export type PrepareResult = { status: "upload"; url: string } | { status: "duplicate" } | { status: "error"; error: string };
+export type PrepareResult = { status: "upload"; url: string; contentType: string } | { status: "duplicate" } | { status: "error"; error: string };
 
 /** Step 1: either hand back a URL to PUT the file to, or apply the batch to the copy we already have. */
 export async function prepareUpload(info: UploadInfo, batch: Batch): Promise<PrepareResult> {
   const { supabase } = await requireAdmin();
   if (!HASH_PATTERN.test(info.hash)) return { status: "error", error: "Bad file hash" };
-  if (!(info.type in IMAGE_TYPES)) return { status: "error", error: "Only JPEG, PNG, WebP, GIF and AVIF images" };
-  if (!(info.size > 0 && info.size <= MAX_BYTES)) return { status: "error", error: "Images must be 50 MB or smaller" };
+  const type = typeOfName(info.filename);
+  if (!type) return { status: "error", error: "Unsupported file type" };
+  if (!(info.size > 0 && info.size <= MAX_BYTES)) return { status: "error", error: "Files must be 50 MB or smaller" };
 
   try {
     const existing = await supabase.from("files").select("id").eq("hash", info.hash).maybeSingle();
@@ -50,17 +52,20 @@ export async function prepareUpload(info: UploadInfo, batch: Batch): Promise<Pre
       refresh();
       return { status: "duplicate" };
     }
-    return { status: "upload", url: await presignUpload(originalKey(info.hash, info.filename), info.type, info.size) };
+    const url = await presignUpload(originalKey(info.hash, info.filename), type.mime, info.size);
+    return { status: "upload", url, contentType: type.mime };
   } catch (e) {
     console.error("prepareUpload", e);
     return { status: "error", error: "Couldn't start the upload" };
   }
 }
 
-/** Step 2, after the PUT: verify the bytes, make thumbnails and record the file. */
+/** Step 2, after the PUT: verify the bytes, record the file (with thumbnails for images). */
 export async function finalizeUpload(info: UploadInfo, batch: Batch): Promise<{ error?: string }> {
   const { supabase } = await requireAdmin();
   if (!HASH_PATTERN.test(info.hash)) return { error: "Bad file hash" };
+  const type = typeOfName(info.filename);
+  if (!type) return { error: "Unsupported file type" };
   const key = originalKey(info.hash, info.filename);
 
   try {
@@ -70,16 +75,18 @@ export async function finalizeUpload(info: UploadInfo, batch: Batch): Promise<{ 
       return { error: "The upload was corrupted. Try again." };
     }
 
-    const image = await processImage(data).catch(() => null);
-    if (!image) {
-      await deleteObject(key);
-      return { error: "That file isn't a readable image" };
+    let image: ProcessedImage | null = null;
+    if (type.category === "image") {
+      image = await processImage(data).catch(() => null);
+      if (!image) {
+        await deleteObject(key);
+        return { error: "That file isn't a readable image" };
+      }
+      await Promise.all([
+        putObject(thumbKey(info.hash, "sm"), image.thumbSm, "image/webp"),
+        putObject(thumbKey(info.hash, "md"), image.thumbMd, "image/webp"),
+      ]);
     }
-
-    await Promise.all([
-      putObject(thumbKey(info.hash, "sm"), image.thumbSm, "image/webp"),
-      putObject(thumbKey(info.hash, "md"), image.thumbMd, "image/webp"),
-    ]);
 
     const { data: row, error } = await supabase
       .from("files")
@@ -87,12 +94,12 @@ export async function finalizeUpload(info: UploadInfo, batch: Batch): Promise<{ 
         hash: info.hash,
         original_filename: info.filename.slice(-255),
         title: titleFromFilename(info.filename).slice(0, 200),
-        mime_type: image.mimeType,
+        mime_type: image?.mimeType ?? type.mime,
         size_bytes: data.length,
-        width: image.width,
-        height: image.height,
-        taken_at: image.takenAt,
-        metadata: image.metadata,
+        width: image?.width ?? null,
+        height: image?.height ?? null,
+        taken_at: image?.takenAt ?? null,
+        metadata: image?.metadata ?? {},
       })
       .select("id")
       .single();
