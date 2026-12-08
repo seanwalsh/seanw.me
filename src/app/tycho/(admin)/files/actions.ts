@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { processImage, type ProcessedImage } from "@/lib/files/image";
+import { processPdf } from "@/lib/files/pdf";
 import { deleteObject, getObject, presignUpload, putObject } from "@/lib/files/s3";
 import { HASH_PATTERN, MAX_BYTES, originalKey, thumbKey, titleFromFilename, typeOfName } from "@/lib/files/shared";
 import { parseTags } from "@/lib/tags";
@@ -60,7 +61,48 @@ export async function prepareUpload(info: UploadInfo, batch: Batch): Promise<Pre
   }
 }
 
-/** Step 2, after the PUT: verify the bytes, record the file (with thumbnails for images). */
+async function putThumbnails(hash: string, thumbs: { thumbSm: Buffer; thumbMd: Buffer }) {
+  await Promise.all([
+    putObject(thumbKey(hash, "sm"), thumbs.thumbSm, "image/webp"),
+    putObject(thumbKey(hash, "md"), thumbs.thumbMd, "image/webp"),
+  ]);
+}
+
+/** Returns the metadata to record. A PDF that can't be rendered is still kept. */
+async function pdfThumbnails(hash: string, data: Buffer): Promise<Record<string, number>> {
+  try {
+    const pdf = await processPdf(data);
+    await putThumbnails(hash, pdf);
+    return { Pages: pdf.pages };
+  } catch (e) {
+    console.error("pdfThumbnails", e);
+    return {};
+  }
+}
+
+/** For PDFs added before thumbnails existed, or where rendering failed. */
+export async function generatePdfThumbnail(id: string): Promise<{ error?: string }> {
+  const { supabase } = await requireAdmin();
+  try {
+    const { data: file, error } = await supabase
+      .from("files")
+      .select("hash, original_filename, mime_type, metadata")
+      .eq("id", id)
+      .single();
+    check(error);
+    if (file!.mime_type !== "application/pdf") return { error: "Not a PDF" };
+    const found = await pdfThumbnails(file!.hash, await getObject(originalKey(file!.hash, file!.original_filename)));
+    if (!found.Pages) return { error: "Couldn't render this PDF. The server log has the reason." };
+    check((await supabase.from("files").update({ metadata: { ...file!.metadata, ...found } }).eq("id", id)).error);
+    refresh();
+    return {};
+  } catch (e) {
+    console.error("generatePdfThumbnail", e);
+    return { error: "Couldn't generate the thumbnail" };
+  }
+}
+
+/** Step 2, after the PUT: verify the bytes, record the file (with thumbnails for images and PDFs). */
 export async function finalizeUpload(info: UploadInfo, batch: Batch): Promise<{ error?: string }> {
   const { supabase } = await requireAdmin();
   if (!HASH_PATTERN.test(info.hash)) return { error: "Bad file hash" };
@@ -82,11 +124,9 @@ export async function finalizeUpload(info: UploadInfo, batch: Batch): Promise<{ 
         await deleteObject(key);
         return { error: "That file isn't a readable image" };
       }
-      await Promise.all([
-        putObject(thumbKey(info.hash, "sm"), image.thumbSm, "image/webp"),
-        putObject(thumbKey(info.hash, "md"), image.thumbMd, "image/webp"),
-      ]);
+      await putThumbnails(info.hash, image);
     }
+    const pdfMetadata = type.mime === "application/pdf" ? await pdfThumbnails(info.hash, data) : {};
 
     const { data: row, error } = await supabase
       .from("files")
@@ -99,7 +139,7 @@ export async function finalizeUpload(info: UploadInfo, batch: Batch): Promise<{ 
         width: image?.width ?? null,
         height: image?.height ?? null,
         taken_at: image?.takenAt ?? null,
-        metadata: image?.metadata ?? {},
+        metadata: image?.metadata ?? pdfMetadata,
       })
       .select("id")
       .single();

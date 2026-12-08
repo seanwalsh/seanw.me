@@ -55,6 +55,10 @@ export const TYPES: FileType[] = [...new Map(Object.values(BY_EXTENSION).map((t)
 export const typeOfMime = (mime: string) => TYPES.find((t) => t.mime === mime);
 export const isImage = (mime: string) => typeOfMime(mime)?.category === "image";
 
+/** Images always have thumbnails. A PDF has them once its first page rendered, which records `Pages`. */
+export const hasThumbnail = (file: Pick<FileRow, "mime_type" | "metadata">) =>
+  isImage(file.mime_type) || (file.mime_type === "application/pdf" && file.metadata.Pages !== undefined);
+
 export const ACCEPT = Object.keys(BY_EXTENSION).map((e) => `.${e}`).join(",");
 export const MAX_BYTES = 50 * 1024 * 1024;
 export const HASH_PATTERN = /^[0-9a-f]{64}$/;

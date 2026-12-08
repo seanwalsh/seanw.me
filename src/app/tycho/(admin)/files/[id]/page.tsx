@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionButton } from "@/components/admin/action-button";
+import { PdfThumbnailButton } from "@/components/files/pdf-thumbnail-button";
 import { requireAdmin } from "@/lib/auth";
 import { presignView } from "@/lib/files/s3";
-import { formatBytes, isImage, originalKey, thumbKey, typeOfMime, type Collection, type FileRow } from "@/lib/files/shared";
+import { formatBytes, hasThumbnail, isImage, originalKey, thumbKey, typeOfMime, type Collection, type FileRow } from "@/lib/files/shared";
 import { formatDate } from "@/lib/format";
 import { addToCollection, removeFromCollection, saveFile, setTrashed } from "../actions";
 
@@ -83,6 +84,7 @@ export default async function FileDetail({ params }: { params: Promise<{ id: str
               <a href={view} target="_blank" rel="noreferrer" className="text-sm text-accent hover:underline">
                 Open in a new tab
               </a>
+              {!hasThumbnail(file) && <PdfThumbnailButton id={file.id} />}
             </>
           ) : (
             <p className="p-10 text-sm text-muted">No preview for this type. Download it to open it.</p>
