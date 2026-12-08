@@ -63,7 +63,7 @@ In the GitHub repo, go to **Settings → Secrets and variables → Actions** and
 
 ## Files
 
-`seanw.me/tycho/files` stores images (JPEG, PNG, WebP, GIF, AVIF, up to 25 MB). HEIC isn't supported.
+`seanw.me/tycho/files` stores images (JPEG, PNG, WebP, GIF, AVIF, up to 50 MB). HEIC isn't supported.
 
 - Bytes live in a private S3 bucket under `files/<sha256>/`; metadata, tags and collections live in Supabase.
 - The browser uploads straight to S3, then the server verifies the file and makes two thumbnails.
