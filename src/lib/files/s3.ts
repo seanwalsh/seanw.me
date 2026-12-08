@@ -1,7 +1,19 @@
 import "server-only";
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  AbortMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
+  CreateMultipartUploadCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  ListPartsCommand,
+  PutObjectCommand,
+  S3Client,
+  UploadPartCommand,
+  type Part,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { MAX_BYTES } from "@/lib/files/shared";
+import { PROCESS_BYTES } from "@/lib/files/shared";
 
 function bucket() {
   const name = process.env.FILES_S3_BUCKET;
@@ -50,7 +62,7 @@ export function presignView(key: string, downloadAs?: string) {
 export async function getObject(key: string): Promise<Buffer> {
   const res = await s3().send(new GetObjectCommand({ Bucket: bucket(), Key: key }));
   // Check the size before reading the body into memory.
-  if ((res.ContentLength ?? 0) > MAX_BYTES) throw new Error("File is too large");
+  if ((res.ContentLength ?? 0) > PROCESS_BYTES) throw new Error("File is too large");
   return Buffer.from(await res.Body!.transformToByteArray());
 }
 
@@ -60,4 +72,48 @@ export async function putObject(key: string, body: Buffer, contentType: string) 
 
 export async function deleteObject(key: string) {
   await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
+}
+
+export async function objectSize(key: string): Promise<number> {
+  return (await s3().send(new HeadObjectCommand({ Bucket: bucket(), Key: key }))).ContentLength ?? 0;
+}
+
+export async function startMultipart(key: string, contentType: string): Promise<string> {
+  const res = await s3().send(new CreateMultipartUploadCommand({ Bucket: bucket(), Key: key, ContentType: contentType }));
+  return res.UploadId!;
+}
+
+export function presignPart(key: string, uploadId: string, partNumber: number) {
+  return getSignedUrl(
+    s3(),
+    new UploadPartCommand({ Bucket: bucket(), Key: key, UploadId: uploadId, PartNumber: partNumber }),
+    { expiresIn: 3600 },
+  );
+}
+
+/** Asks S3 which parts arrived (so the browser needn't read ETags) and joins them if the size is right. */
+export async function completeMultipart(key: string, uploadId: string, size: number) {
+  const parts: Part[] = [];
+  let marker: string | undefined;
+  do {
+    const page = await s3().send(
+      new ListPartsCommand({ Bucket: bucket(), Key: key, UploadId: uploadId, PartNumberMarker: marker }),
+    );
+    parts.push(...(page.Parts ?? []));
+    marker = page.IsTruncated ? page.NextPartNumberMarker : undefined;
+  } while (marker);
+
+  if (parts.reduce((sum, p) => sum + (p.Size ?? 0), 0) !== size) throw new Error("Parts are missing");
+  await s3().send(
+    new CompleteMultipartUploadCommand({
+      Bucket: bucket(),
+      Key: key,
+      UploadId: uploadId,
+      MultipartUpload: { Parts: parts.map(({ PartNumber, ETag }) => ({ PartNumber, ETag })) },
+    }),
+  );
+}
+
+export async function abortMultipart(key: string, uploadId: string) {
+  await s3().send(new AbortMultipartUploadCommand({ Bucket: bucket(), Key: key, UploadId: uploadId }));
 }

@@ -63,10 +63,12 @@ In the GitHub repo, go to **Settings → Secrets and variables → Actions** and
 
 ## Files
 
-`seanw.me/tycho/files` stores images (JPEG, PNG, WebP, GIF, AVIF, TIFF, SVG), PDFs, ebooks (EPUB, MOBI, AZW, AZW3, FB2, CBZ, CBR), audio and video, up to 50 MB each. HEIC isn't supported. Images and PDFs (first page) get thumbnails.
+`seanw.me/tycho/files` stores images (JPEG, PNG, WebP, GIF, AVIF, TIFF, SVG), PDFs, ebooks (EPUB, MOBI, AZW, AZW3, FB2, CBZ, CBR), audio and video. Images can be up to 50 MB and other files up to 5 GB. HEIC isn't supported. Images and PDFs (first page) get thumbnails.
 
 - Bytes live in a private S3 bucket under `files/<sha256>/`; metadata, tags and collections live in Supabase.
-- The browser uploads straight to S3, then the server verifies the file and makes two thumbnails.
+- The browser uploads straight to S3. Files over 50 MB go in 16 MB parts.
+- Up to 50 MB, the server verifies the file's hash and makes thumbnails. Larger files are never loaded by the server, so their hash isn't re-checked and large PDFs get no thumbnail.
+- Add a bucket lifecycle rule that aborts incomplete multipart uploads, or an interrupted upload's parts are stored (and billed) indefinitely.
 - Uploading an identical file again doesn't duplicate it. It applies the new tags and collection, and restores it from the trash.
 - Trashing only marks the row. Nothing is permanently deleted yet.
 - EXIF is saved, including GPS location. The original file is stored unchanged.
