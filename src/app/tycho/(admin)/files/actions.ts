@@ -13,6 +13,7 @@ import {
   objectSize,
   presignPart,
   presignUpload,
+  presignView,
   putObject,
   startMultipart,
 } from "@/lib/files/s3";
@@ -104,9 +105,9 @@ async function putThumbnails(hash: string, thumbs: { thumbSm: Buffer; thumbMd: B
 }
 
 /** Returns the metadata to record. A PDF that can't be rendered is still kept. */
-async function pdfThumbnails(hash: string, data: Buffer): Promise<Record<string, number>> {
+async function pdfThumbnails(hash: string, source: Buffer | { url: string }): Promise<Record<string, number>> {
   try {
-    const pdf = await processPdf(data);
+    const pdf = await processPdf(source);
     await putThumbnails(hash, pdf);
     return { Pages: pdf.pages };
   } catch (e) {
@@ -121,12 +122,14 @@ export async function generatePdfThumbnail(id: string): Promise<{ error?: string
   try {
     const { data: file, error } = await supabase
       .from("files")
-      .select("hash, original_filename, mime_type, metadata")
+      .select("hash, original_filename, mime_type, size_bytes, metadata")
       .eq("id", id)
       .single();
     check(error);
     if (file!.mime_type !== "application/pdf") return { error: "Not a PDF" };
-    const found = await pdfThumbnails(file!.hash, await getObject(originalKey(file!.hash, file!.original_filename)));
+    const key = originalKey(file!.hash, file!.original_filename);
+    const source = file!.size_bytes <= PROCESS_BYTES ? await getObject(key) : { url: await presignView(key) };
+    const found = await pdfThumbnails(file!.hash, source);
     if (!found.Pages) return { error: "Couldn't render this PDF. The server log has the reason." };
     check((await supabase.from("files").update({ metadata: { ...file!.metadata, ...found } }).eq("id", id)).error);
     refresh();
@@ -139,7 +142,7 @@ export async function generatePdfThumbnail(id: string): Promise<{ error?: string
 
 /**
  * Step 2, after the upload: record the file, with thumbnails for images and PDFs. Files up to
- * PROCESS_BYTES are downloaded and their hash verified. Larger ones are never loaded here: S3 checks
+ * PROCESS_BYTES are downloaded and their hash verified. Larger ones are never loaded whole: S3 checks
  * each part in transit, only the total size is compared, and the browser's hash is trusted.
  */
 export async function finalizeUpload(info: UploadInfo, batch: Batch, uploadId?: string): Promise<{ error?: string }> {
@@ -171,7 +174,8 @@ export async function finalizeUpload(info: UploadInfo, batch: Batch, uploadId?: 
       }
       await putThumbnails(info.hash, image);
     }
-    const pdfMetadata = data && type.mime === "application/pdf" ? await pdfThumbnails(info.hash, data) : {};
+    const pdfMetadata =
+      type.mime === "application/pdf" ? await pdfThumbnails(info.hash, data ?? { url: await presignView(key) }) : {};
 
     const { data: row, error } = await supabase
       .from("files")
