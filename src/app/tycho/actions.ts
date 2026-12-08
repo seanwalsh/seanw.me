@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { randomSlug, validateSlug } from "@/lib/slug";
+import { parseTags } from "@/lib/tags";
 import { fetchPageTitle, normalizeDestination } from "@/lib/url";
 
 export type FieldErrors = Partial<
@@ -13,10 +14,6 @@ export type FieldErrors = Partial<
 export type SaveState = { errors?: FieldErrors };
 
 const REDIRECT_TYPES = new Set([301, 302, 307, 308]);
-
-function parseTags(raw: string): string[] {
-  return [...new Set(raw.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean))].slice(0, 20);
-}
 
 type Supabase = Awaited<ReturnType<typeof requireAdmin>>["supabase"];
 

@@ -1,0 +1,188 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { FileList } from "@/components/files/file-list";
+import { Uploader } from "@/components/files/uploader";
+import { requireAdmin } from "@/lib/auth";
+import { toListItems } from "@/lib/files/list";
+import { IMAGE_TYPES, type Collection, type FileRow } from "@/lib/files/shared";
+import { formatNumber } from "@/lib/format";
+
+export const metadata: Metadata = { title: "Files" };
+
+const PAGE_SIZE = 50;
+const SORTS = {
+  newest: { label: "Newest added", column: "created_at", ascending: false },
+  oldest: { label: "Oldest added", column: "created_at", ascending: true },
+  taken: { label: "Date taken", column: "taken_at", ascending: false },
+  title: { label: "Title A–Z", column: "title", ascending: true },
+  largest: { label: "Largest", column: "size_bytes", ascending: false },
+  smallest: { label: "Smallest", column: "size_bytes", ascending: true },
+} as const;
+type SortKey = keyof typeof SORTS;
+
+type Search = { type?: string; tags?: string; collection?: string; sort?: string; page?: string };
+
+function hrefWith(sp: Search, patch: Partial<Search>) {
+  const next = new URLSearchParams();
+  for (const [k, v] of Object.entries({ ...sp, page: undefined, ...patch })) if (v) next.set(k, v);
+  const s = next.toString();
+  return `/tycho/files${s ? `?${s}` : ""}`;
+}
+
+export default async function Files({ searchParams }: { searchParams: Promise<Search> }) {
+  const sp = await searchParams;
+  const { supabase } = await requireAdmin();
+
+  const sort = SORTS[sp.sort && Object.hasOwn(SORTS, sp.sort) ? (sp.sort as SortKey) : "newest"];
+  const type = sp.type && Object.hasOwn(IMAGE_TYPES, sp.type) ? sp.type : "";
+  const activeTags = sp.tags?.split(",").filter(Boolean) ?? [];
+  const page = Math.max(1, Math.floor(Number(sp.page)) || 1);
+
+  let query = supabase
+    .from("files")
+    .select(sp.collection ? "*, collection_files!inner(collection_id)" : "*", { count: "exact" })
+    .is("trashed_at", null)
+    .order(sort.column, { ascending: sort.ascending, nullsFirst: false })
+    .order("id")
+    .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
+  if (sp.collection) query = query.eq("collection_files.collection_id", sp.collection);
+  if (type) query = query.eq("mime_type", type);
+  if (activeTags.length) query = query.contains("tags", activeTags);
+
+  const [files, tagRows, collectionRows] = await Promise.all([
+    query,
+    supabase.rpc("file_tags"),
+    supabase.from("collections").select("id, name").order("name"),
+  ]);
+  const rows = (files.data ?? []) as unknown as FileRow[];
+  const count = files.count ?? 0;
+  const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
+  const collections = (collectionRows.data ?? []) as Collection[];
+  const current = collections.find((c) => c.id === sp.collection);
+  const allTags = [...new Set([...((tagRows.data ?? []) as string[]), ...activeTags])].sort();
+  const filtered = !!(type || activeTags.length || sp.collection);
+
+  const items = await toListItems(rows, (tag) => hrefWith(sp, { tags: tag }));
+  const error = files.error ?? tagRows.error ?? collectionRows.error;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold">{current ? current.name : "Files"}</h1>
+        <div className="flex gap-2">
+          <Link href="/tycho/files/collections" className="btn-ghost">
+            Collections
+          </Link>
+          <Link href="/tycho/files/trash" className="btn-ghost">
+            Trash
+          </Link>
+        </div>
+      </div>
+
+      <Uploader key={sp.collection ?? ""} collections={collections} collectionId={current?.id} />
+
+      <form key={hrefWith(sp, {})} className="flex flex-wrap items-end gap-3" action="/tycho/files">
+        <div>
+          <label htmlFor="type" className="label">
+            Type
+          </label>
+          <select id="type" name="type" defaultValue={type} className="input">
+            <option value="">All types</option>
+            {Object.entries(IMAGE_TYPES).map(([mime, label]) => (
+              <option key={mime} value={mime}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="collection" className="label">
+            Collection
+          </label>
+          <select id="collection" name="collection" defaultValue={sp.collection ?? ""} className="input">
+            <option value="">All files</option>
+            {collections.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="sort" className="label">
+            Sort by
+          </label>
+          <select id="sort" name="sort" defaultValue={sp.sort ?? "newest"} className="input">
+            {Object.entries(SORTS).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        {sp.tags && <input type="hidden" name="tags" value={sp.tags} />}
+        <button type="submit" className="btn-secondary">
+          Apply
+        </button>
+        {filtered && (
+          <Link href="/tycho/files" className="btn-ghost">
+            Clear filters
+          </Link>
+        )}
+      </form>
+
+      {allTags.length > 0 && (
+        <ul aria-label="Filter by tag" className="flex flex-wrap gap-2 text-xs">
+          {allTags.map((t) => {
+            const on = activeTags.includes(t);
+            const next = on ? activeTags.filter((a) => a !== t) : [...activeTags, t];
+            return (
+              <li key={t}>
+                <Link
+                  href={hrefWith(sp, { tags: next.join(",") || undefined })}
+                  aria-current={on ? "true" : undefined}
+                  className={`block rounded-full border px-2.5 py-1 ${on ? "border-accent bg-accent text-accent-fg" : "border-border text-muted hover:text-fg"}`}
+                >
+                  #{t}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <p className="text-sm text-muted">
+        {formatNumber(count)} {count === 1 ? "file" : "files"}
+      </p>
+      {error && <p className="text-sm text-danger">{error.message}</p>}
+      {!error && rows.length === 0 && (
+        <div className="card p-10 text-center text-sm text-muted">
+          {filtered ? "No files match these filters." : "No files yet. Drop an image above to start."}
+        </div>
+      )}
+      <FileList items={items} collections={collections} collectionId={current?.id} />
+
+      {pages > 1 && (
+        <nav aria-label="Pagination" className="flex items-center justify-between text-sm">
+          {page > 1 ? (
+            <Link className="btn-secondary" href={hrefWith(sp, { page: String(page - 1) })}>
+              Previous
+            </Link>
+          ) : (
+            <span />
+          )}
+          <span className="text-muted">
+            Page {page} of {pages}
+          </span>
+          {page < pages ? (
+            <Link className="btn-secondary" href={hrefWith(sp, { page: String(page + 1) })}>
+              Next
+            </Link>
+          ) : (
+            <span />
+          )}
+        </nav>
+      )}
+    </div>
+  );
+}

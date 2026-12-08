@@ -7,12 +7,13 @@ const ITEMS = [
   { href: "/tycho", label: "Dashboard", match: (p: string) => p === "/tycho" },
   { href: "/tycho/links", label: "Links", match: (p: string) => p.startsWith("/tycho/links") && !p.startsWith("/tycho/links/import") },
   { href: "/tycho/links/import", label: "Bulk create", match: (p: string) => p.startsWith("/tycho/links/import") },
+  { href: "/tycho/files", label: "Files", match: (p: string) => p.startsWith("/tycho/files") },
 ];
 
 export function NavLinks() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Admin" className="flex gap-1 text-sm">
+    <nav aria-label="Admin" className="flex flex-wrap gap-1 text-sm">
       {ITEMS.map((item) => {
         const active = item.match(pathname);
         return (
