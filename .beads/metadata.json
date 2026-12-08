@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "seanw",
+  "project_id": "62263142-fa29-4e05-b3cc-62f9a70caaf8"
+}
