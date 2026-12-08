@@ -61,6 +61,24 @@ In the GitHub repo, go to **Settings → Secrets and variables → Actions** and
 
 > GitHub disables scheduled workflows in **public** repos after 60 days with no commits. If this repo is public, re-enable the workflow when GitHub emails you, or move the ping to AWS (EventBridge Scheduler with an API destination).
 
+## Files
+
+`seanw.me/tycho/files` stores images (JPEG, PNG, WebP, GIF, AVIF, up to 25 MB). HEIC isn't supported.
+
+- Bytes live in a private S3 bucket under `files/<sha256>/`; metadata, tags and collections live in Supabase.
+- The browser uploads straight to S3, then the server verifies the file and makes two thumbnails.
+- Uploading an identical file again doesn't duplicate it. It applies the new tags and collection, and restores it from the trash.
+- Trashing only marks the row. Nothing is permanently deleted yet.
+- EXIF is saved, including GPS location. The original file is stored unchanged.
+
+Setup:
+
+1. Run [`supabase/migrations/20261207000000_files.sql`](supabase/migrations/20261207000000_files.sql) in the Supabase SQL editor.
+2. Run `scripts/setup-s3.sh <bucket-name> <amplify-app-id> [region]`.
+3. Add the `FILES_S3_*` variables from `.env.example` to Amplify and `.env.local`.
+
+If you create the bucket yourself, skip step 2. It needs public access blocked, a CORS rule allowing `PUT` with `content-type` from the site and `http://localhost:3000`, and credentials allowed to get, put and delete under `files/*`.
+
 ## Analytics notes
 
 - **Location**: country, region and city come from CloudFront viewer headers on Amplify. Vercel and Cloudflare headers also work. If a host doesn't send them, location shows as "Unknown".
@@ -75,6 +93,8 @@ src/app/info/[slug]            "+" preview page
 src/app/unlock/[slug]          password prompt
 src/app/gone                   missing/expired page
 src/app/api/keepalive          daily heartbeat
+src/app/tycho/(admin)/files    file library, collections, trash
+src/lib/files                  S3 access, thumbnails and EXIF
 src/app/tycho/sign-in          sign-in
 src/app/tycho/(admin)          dashboard, links, link detail, bulk create
 src/middleware.ts              Supabase session refresh and auth gate for /tycho
