@@ -1,11 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { finalizeUpload, prepareUpload } from "@/app/tycho/(admin)/files/actions";
-import { ACCEPT, formatBytes, MAX_BYTES, titleFromFilename, typeOfName, type Collection } from "@/lib/files/shared";
+import { useEffect, useRef, useState } from "react";
+import { cancelUpload, finalizeUpload, getPartUrl, prepareUpload } from "@/app/tycho/(admin)/files/actions";
+import { ACCEPT, formatBytes, titleFromFilename, uploadProblem, type Collection } from "@/lib/files/shared";
+import { sha256, uploadParts } from "@/lib/files/upload";
 
 type Status = "ready" | "uploading" | "done" | "duplicate" | "error";
-type Item = { key: number; file: File; status: Status; error?: string };
+type Item = { key: number; file: File; status: Status; error?: string; progress?: string };
 
 const LABELS: Record<Status, string> = {
   ready: "Ready",
@@ -14,11 +15,6 @@ const LABELS: Record<Status, string> = {
   duplicate: "Already in library",
   error: "Failed",
 };
-
-async function sha256(file: File) {
-  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 export function Uploader({ collections, collectionId }: { collections: Collection[]; collectionId?: string }) {
   const [items, setItems] = useState<Item[]>([]);
@@ -30,11 +26,7 @@ export function Uploader({ collections, collectionId }: { collections: Collectio
 
   const add = (files: FileList | null) => {
     const added = Array.from(files ?? []).map((file): Item => {
-      const error = !typeOfName(file.name)
-        ? "Unsupported file type"
-        : file.size > MAX_BYTES
-          ? "Larger than 50 MB"
-          : undefined;
+      const error = uploadProblem(file.name, file.size) ?? undefined;
       return { key: nextKey.current++, file, status: error ? "error" : "ready", error };
     });
     // Drop finished rows when a new batch starts.
@@ -46,17 +38,31 @@ export function Uploader({ collections, collectionId }: { collections: Collectio
 
   async function uploadOne({ key, file }: Item) {
     update(key, { status: "uploading" });
+    const percent = (label: string) => (fraction: number) =>
+      update(key, { progress: `${label} ${Math.round(fraction * 100)}%` });
     try {
-      const info = { hash: await sha256(file), filename: file.name, size: file.size };
+      const info = { hash: await sha256(file, percent("Reading")), filename: file.name, size: file.size };
       const batch = { tags, collectionIds: chosen };
       const prepared = await prepareUpload(info, batch);
       if (prepared.status === "error") return update(key, { status: "error", error: prepared.error });
       if (prepared.status === "duplicate") return update(key, { status: "duplicate" });
 
-      const put = await fetch(prepared.url, { method: "PUT", body: file, headers: { "Content-Type": prepared.contentType } });
-      if (!put.ok) return update(key, { status: "error", error: `Storage rejected the upload (${put.status})` });
+      let uploadId: string | undefined;
+      if (prepared.status === "multipart") {
+        uploadId = prepared.uploadId;
+        try {
+          await uploadParts(file, (part) => getPartUrl(info, prepared.uploadId, part), percent("Uploading"));
+        } catch (e) {
+          await cancelUpload(info, prepared.uploadId);
+          throw e;
+        }
+      } else {
+        const put = await fetch(prepared.url, { method: "PUT", body: file, headers: { "Content-Type": prepared.contentType } });
+        if (!put.ok) return update(key, { status: "error", error: `Storage rejected the upload (${put.status})` });
+      }
 
-      const { error } = await finalizeUpload(info, batch);
+      update(key, { progress: "Processing…" });
+      const { error } = await finalizeUpload(info, batch, uploadId);
       update(key, error ? { status: "error", error } : { status: "done" });
     } catch {
       update(key, { status: "error", error: "Network problem. Add the file again to retry." });
@@ -75,6 +81,14 @@ export function Uploader({ collections, collectionId }: { collections: Collectio
     clearSettings();
     setBusy(false);
   }
+
+  // Leaving the page abandons the upload, so ask first.
+  useEffect(() => {
+    if (!busy) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [busy]);
 
   const ready = items.filter((i) => i.status === "ready").length;
 
@@ -96,7 +110,7 @@ export function Uploader({ collections, collectionId }: { collections: Collectio
         className={`card block cursor-pointer border-2 border-dashed p-8 text-center text-sm focus-within:border-accent ${over ? "border-accent bg-accent/10" : ""}`}
       >
         <span className="font-medium">Drop files here, or click to choose</span>
-        <span className="mt-1 block text-xs text-muted">Images, PDFs, ebooks, audio and video, up to 50 MB each</span>
+        <span className="mt-1 block text-xs text-muted">Images up to 50 MB. PDFs, ebooks, audio and video up to 5 GB.</span>
         <input
           type="file"
           multiple
@@ -120,7 +134,7 @@ export function Uploader({ collections, collectionId }: { collections: Collectio
                 </span>
                 <span className="text-xs text-muted">{formatBytes(i.file.size)}</span>
                 <span className={`text-xs ${i.status === "error" ? "text-danger" : i.status === "done" ? "text-success" : "text-muted"}`}>
-                  {i.error ?? LABELS[i.status]}
+                  {i.error ?? (i.status === "uploading" && i.progress ? i.progress : LABELS[i.status])}
                 </span>
                 {!busy && (
                   <button

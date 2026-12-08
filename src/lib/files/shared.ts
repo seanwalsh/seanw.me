@@ -60,7 +60,13 @@ export const hasThumbnail = (file: Pick<FileRow, "mime_type" | "metadata">) =>
   isImage(file.mime_type) || (file.mime_type === "application/pdf" && file.metadata.Pages !== undefined);
 
 export const ACCEPT = Object.keys(BY_EXTENSION).map((e) => `.${e}`).join(",");
-export const MAX_BYTES = 50 * 1024 * 1024;
+/**
+ * Up to this size the server downloads a file to verify it and make thumbnails. Larger files are
+ * uploaded in parts and never loaded by the server, so images (which need processing) stop here.
+ */
+export const PROCESS_BYTES = 50 * 1024 * 1024;
+export const MAX_BYTES = 5 * 1024 * 1024 * 1024;
+export const PART_BYTES = 16 * 1024 * 1024;
 export const HASH_PATTERN = /^[0-9a-f]{64}$/;
 
 export type FileRow = {
@@ -88,10 +94,21 @@ export function titleFromFilename(filename: string): string {
   return words.map((w) => (w === w.toLowerCase() ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(" ") || "Untitled";
 }
 
+/** Why a file of this name and size can't be uploaded, if it can't. */
+export function uploadProblem(filename: string, size: number): string | null {
+  const type = typeOfName(filename);
+  if (!type) return "Unsupported file type";
+  if (!(size > 0)) return "The file is empty";
+  if (type.category === "image" && size > PROCESS_BYTES) return "Images must be 50 MB or smaller";
+  if (size > MAX_BYTES) return "Files must be 5 GB or smaller";
+  return null;
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
 }
 
 /** The filename as used inside the S3 key. The untouched name is kept in the database. */

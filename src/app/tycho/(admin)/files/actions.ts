@@ -5,8 +5,26 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { processImage, type ProcessedImage } from "@/lib/files/image";
 import { processPdf } from "@/lib/files/pdf";
-import { deleteObject, getObject, presignUpload, putObject } from "@/lib/files/s3";
-import { HASH_PATTERN, MAX_BYTES, originalKey, thumbKey, titleFromFilename, typeOfName } from "@/lib/files/shared";
+import {
+  abortMultipart,
+  completeMultipart,
+  deleteObject,
+  getObject,
+  objectSize,
+  presignPart,
+  presignUpload,
+  putObject,
+  startMultipart,
+} from "@/lib/files/s3";
+import {
+  HASH_PATTERN,
+  originalKey,
+  PROCESS_BYTES,
+  thumbKey,
+  titleFromFilename,
+  typeOfName,
+  uploadProblem,
+} from "@/lib/files/shared";
 import { parseTags } from "@/lib/tags";
 
 type Supabase = Awaited<ReturnType<typeof requireAdmin>>["supabase"];
@@ -33,15 +51,17 @@ async function applyBatch(supabase: Supabase, id: string, batch: Batch) {
 }
 
 // Upload errors are returned, not thrown: Next hides thrown messages in production.
-export type PrepareResult = { status: "upload"; url: string; contentType: string } | { status: "duplicate" } | { status: "error"; error: string };
+export type PrepareResult =
+  | { status: "upload"; url: string; contentType: string }
+  | { status: "multipart"; uploadId: string } | { status: "duplicate" } | { status: "error"; error: string };
 
 /** Step 1: either hand back a URL to PUT the file to, or apply the batch to the copy we already have. */
 export async function prepareUpload(info: UploadInfo, batch: Batch): Promise<PrepareResult> {
   const { supabase } = await requireAdmin();
   if (!HASH_PATTERN.test(info.hash)) return { status: "error", error: "Bad file hash" };
   const type = typeOfName(info.filename);
-  if (!type) return { status: "error", error: "Unsupported file type" };
-  if (!(info.size > 0 && info.size <= MAX_BYTES)) return { status: "error", error: "Files must be 50 MB or smaller" };
+  const problem = uploadProblem(info.filename, info.size);
+  if (!type || problem) return { status: "error", error: problem ?? "Unsupported file type" };
 
   try {
     const existing = await supabase.from("files").select("id").eq("hash", info.hash).maybeSingle();
@@ -53,12 +73,27 @@ export async function prepareUpload(info: UploadInfo, batch: Batch): Promise<Pre
       refresh();
       return { status: "duplicate" };
     }
-    const url = await presignUpload(originalKey(info.hash, info.filename), type.mime, info.size);
+    const key = originalKey(info.hash, info.filename);
+    if (info.size > PROCESS_BYTES) return { status: "multipart", uploadId: await startMultipart(key, type.mime) };
+    const url = await presignUpload(key, type.mime, info.size);
     return { status: "upload", url, contentType: type.mime };
   } catch (e) {
     console.error("prepareUpload", e);
     return { status: "error", error: "Couldn't start the upload" };
   }
+}
+
+export async function getPartUrl(info: UploadInfo, uploadId: string, partNumber: number): Promise<string> {
+  await requireAdmin();
+  if (!HASH_PATTERN.test(info.hash)) throw new Error("Bad file hash");
+  return presignPart(originalKey(info.hash, info.filename), uploadId, partNumber);
+}
+
+/** Gives up on a multipart upload so S3 doesn't keep (and bill for) its parts. */
+export async function cancelUpload(info: UploadInfo, uploadId: string) {
+  await requireAdmin();
+  if (!HASH_PATTERN.test(info.hash)) return;
+  await abortMultipart(originalKey(info.hash, info.filename), uploadId).catch((e) => console.error("cancelUpload", e));
 }
 
 async function putThumbnails(hash: string, thumbs: { thumbSm: Buffer; thumbMd: Buffer }) {
@@ -102,8 +137,12 @@ export async function generatePdfThumbnail(id: string): Promise<{ error?: string
   }
 }
 
-/** Step 2, after the PUT: verify the bytes, record the file (with thumbnails for images and PDFs). */
-export async function finalizeUpload(info: UploadInfo, batch: Batch): Promise<{ error?: string }> {
+/**
+ * Step 2, after the upload: record the file, with thumbnails for images and PDFs. Files up to
+ * PROCESS_BYTES are downloaded and their hash verified. Larger ones are never loaded here: S3 checks
+ * each part in transit, only the total size is compared, and the browser's hash is trusted.
+ */
+export async function finalizeUpload(info: UploadInfo, batch: Batch, uploadId?: string): Promise<{ error?: string }> {
   const { supabase } = await requireAdmin();
   if (!HASH_PATTERN.test(info.hash)) return { error: "Bad file hash" };
   const type = typeOfName(info.filename);
@@ -111,22 +150,28 @@ export async function finalizeUpload(info: UploadInfo, batch: Batch): Promise<{ 
   const key = originalKey(info.hash, info.filename);
 
   try {
-    const data = await getObject(key);
-    if (createHash("sha256").update(data).digest("hex") !== info.hash) {
+    if (uploadId) await completeMultipart(key, uploadId, info.size);
+    const size = await objectSize(key);
+    const data = size <= PROCESS_BYTES ? await getObject(key) : null;
+    if (data && createHash("sha256").update(data).digest("hex") !== info.hash) {
       await deleteObject(key);
       return { error: "The upload was corrupted. Try again." };
+    }
+    if (uploadProblem(info.filename, size) || (!data && size !== info.size)) {
+      await deleteObject(key);
+      return { error: "The upload was incomplete or too large. Try again." };
     }
 
     let image: ProcessedImage | null = null;
     if (type.category === "image") {
-      image = await processImage(data).catch(() => null);
+      image = data && (await processImage(data).catch(() => null));
       if (!image) {
         await deleteObject(key);
         return { error: "That file isn't a readable image" };
       }
       await putThumbnails(info.hash, image);
     }
-    const pdfMetadata = type.mime === "application/pdf" ? await pdfThumbnails(info.hash, data) : {};
+    const pdfMetadata = data && type.mime === "application/pdf" ? await pdfThumbnails(info.hash, data) : {};
 
     const { data: row, error } = await supabase
       .from("files")
@@ -135,7 +180,7 @@ export async function finalizeUpload(info: UploadInfo, batch: Batch): Promise<{ 
         original_filename: info.filename.slice(-255),
         title: titleFromFilename(info.filename).slice(0, 200),
         mime_type: image?.mimeType ?? type.mime,
-        size_bytes: data.length,
+        size_bytes: size,
         width: image?.width ?? null,
         height: image?.height ?? null,
         taken_at: image?.takenAt ?? null,
