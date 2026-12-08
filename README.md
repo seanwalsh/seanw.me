@@ -67,7 +67,7 @@ In the GitHub repo, go to **Settings → Secrets and variables → Actions** and
 
 - Bytes live in a private S3 bucket under `files/<sha256>/`; metadata, tags and collections live in Supabase.
 - The browser uploads straight to S3. Files over 50 MB go in 16 MB parts.
-- Up to 50 MB, the server verifies the file's hash and makes thumbnails. Larger files are never loaded by the server, so their hash isn't re-checked and large PDFs get no thumbnail.
+- Up to 50 MB, the server verifies the file's hash and makes thumbnails. Larger files are never loaded by the server, so their hash isn't re-checked. For a large PDF it fetches only what page one needs.
 - Add a bucket lifecycle rule that aborts incomplete multipart uploads, or an interrupted upload's parts are stored (and billed) indefinitely.
 - Uploading an identical file again doesn't duplicate it. It applies the new tags and collection, and restores it from the trash.
 - Trashing only marks the row. Nothing is permanently deleted yet.
