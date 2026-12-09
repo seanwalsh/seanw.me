@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionButton } from "@/components/admin/action-button";
 import { PdfThumbnailButton } from "@/components/files/pdf-thumbnail-button";
+import { TagField } from "@/components/files/tag-field";
 import { requireAdmin } from "@/lib/auth";
 import { presignView } from "@/lib/files/s3";
 import { formatBytes, hasThumbnail, isImage, originalKey, thumbKey, typeOfMime, type Collection, type FileRow } from "@/lib/files/shared";
@@ -15,10 +16,11 @@ export default async function FileDetail({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const { supabase } = await requireAdmin();
 
-  const [{ data: file }, collectionRows, memberRows] = await Promise.all([
+  const [{ data: file }, collectionRows, memberRows, tagRows] = await Promise.all([
     supabase.from("files").select("*").eq("id", id).maybeSingle<FileRow>(),
     supabase.from("collections").select("id, name").order("name"),
     supabase.from("collection_files").select("collection_id").eq("file_id", id),
+    supabase.rpc("file_tags"),
   ]);
   if (!file) notFound();
 
@@ -106,8 +108,7 @@ export default async function FileDetail({ params }: { params: Promise<{ id: str
               <label htmlFor="tags" className="label">
                 Tags
               </label>
-              <input id="tags" name="tags" defaultValue={file.tags.join(", ")} autoComplete="off" className="input" />
-              <p className="hint">Separate tags with commas.</p>
+              <TagField name="tags" defaultValue={file.tags} suggestions={(tagRows.data ?? []) as string[]} />
             </div>
             <button type="submit" className="btn-primary">
               Save

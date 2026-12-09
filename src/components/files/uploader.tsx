@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { TagInput } from "@/components/files/tag-input";
 import { cancelUpload, finalizeUpload, getPartUrl, prepareUpload } from "@/app/tycho/(admin)/files/actions";
 import { ACCEPT, formatBytes, titleFromFilename, uploadProblem, type Collection } from "@/lib/files/shared";
 import { sha256, uploadParts } from "@/lib/files/upload";
@@ -16,9 +17,11 @@ const LABELS: Record<Status, string> = {
   error: "Failed",
 };
 
-export function Uploader({ collections, collectionId }: { collections: Collection[]; collectionId?: string }) {
+type Props = { collections: Collection[]; collectionId?: string; allTags: string[] };
+
+export function Uploader({ collections, collectionId, allTags }: Props) {
   const [items, setItems] = useState<Item[]>([]);
-  const [tags, setTags] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
   const [chosen, setChosen] = useState<string[]>(collectionId ? [collectionId] : []);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -42,7 +45,7 @@ export function Uploader({ collections, collectionId }: { collections: Collectio
       update(key, { progress: `${label} ${Math.round(fraction * 100)}%` });
     try {
       const info = { hash: await sha256(file, percent("Reading")), filename: file.name, size: file.size };
-      const batch = { tags, collectionIds: chosen };
+      const batch = { tags: tags.join(","), collectionIds: chosen };
       const prepared = await prepareUpload(info, batch);
       if (prepared.status === "error") return update(key, { status: "error", error: prepared.error });
       if (prepared.status === "duplicate") return update(key, { status: "duplicate" });
@@ -71,7 +74,7 @@ export function Uploader({ collections, collectionId }: { collections: Collectio
 
   // Batch settings never carry over to the next batch.
   const clearSettings = () => {
-    setTags("");
+    setTags([]);
     setChosen([]);
   };
 
@@ -156,9 +159,9 @@ export function Uploader({ collections, collectionId }: { collections: Collectio
           <div className="flex flex-wrap items-end gap-3">
             <div className="min-w-56 flex-1">
               <label htmlFor="batch-tags" className="label">
-                Tags for this batch <span className="font-normal text-muted">(comma separated)</span>
+                Tags for this batch
               </label>
-              <input id="batch-tags" className="input" value={tags} disabled={busy} autoComplete="off" onChange={(e) => setTags(e.target.value)} />
+              <TagInput id="batch-tags" value={tags} onChange={setTags} suggestions={allTags} disabled={busy} />
             </div>
             {collections.length > 0 && (
               <fieldset className="w-full" disabled={busy}>

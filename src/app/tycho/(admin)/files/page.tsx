@@ -20,7 +20,14 @@ const SORTS = {
 } as const;
 type SortKey = keyof typeof SORTS;
 
-type Search = { type?: string; tags?: string; collection?: string; sort?: string; page?: string };
+type Search = { q?: string; type?: string; tags?: string; collection?: string; sort?: string; page?: string };
+
+/** A PostgREST filter matching `word` anywhere in the title or filename, taken literally. */
+function titleOrNameHas(word: string) {
+  const like = `%${word.replace(/[\\%_]/g, "\\$&")}%`;
+  const quoted = `"${like.replace(/[\\"]/g, "\\$&")}"`;
+  return `title.ilike.${quoted},original_filename.ilike.${quoted}`;
+}
 
 function hrefWith(sp: Search, patch: Partial<Search>) {
   const next = new URLSearchParams();
@@ -38,6 +45,9 @@ export default async function Files({ searchParams }: { searchParams: Promise<Se
   const mimes = TYPES.filter((t) => t.category === sp.type || t.mime === sp.type).map((t) => t.mime);
   const type = mimes.length ? sp.type! : "";
   const activeTags = sp.tags?.split(",").filter(Boolean) ?? [];
+  const q = sp.q?.trim() ?? "";
+  // PostgREST reads `*` as a wildcard and offers no escape, so treat it as a space.
+  const words = q.split(/[\s*]+/).filter(Boolean).slice(0, 8);
   const page = Math.max(1, Math.floor(Number(sp.page)) || 1);
 
   let query = supabase
@@ -47,6 +57,7 @@ export default async function Files({ searchParams }: { searchParams: Promise<Se
     .order(sort.column, { ascending: sort.ascending, nullsFirst: false })
     .order("id")
     .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
+  for (const word of words) query = query.or(titleOrNameHas(word));
   if (sp.collection) query = query.eq("collection_files.collection_id", sp.collection);
   if (type) query = query.in("mime_type", mimes);
   if (activeTags.length) query = query.contains("tags", activeTags);
@@ -62,7 +73,7 @@ export default async function Files({ searchParams }: { searchParams: Promise<Se
   const collections = (collectionRows.data ?? []) as Collection[];
   const current = collections.find((c) => c.id === sp.collection);
   const allTags = [...new Set([...((tagRows.data ?? []) as string[]), ...activeTags])].sort();
-  const filtered = !!(type || activeTags.length || sp.collection);
+  const filtered = !!(words.length || type || activeTags.length || sp.collection);
 
   const items = await toListItems(rows, (tag) => hrefWith(sp, { tags: tag }));
   const error = files.error ?? tagRows.error ?? collectionRows.error;
@@ -81,9 +92,15 @@ export default async function Files({ searchParams }: { searchParams: Promise<Se
         </div>
       </div>
 
-      <Uploader key={sp.collection ?? ""} collections={collections} collectionId={current?.id} />
+      <Uploader key={sp.collection ?? ""} collections={collections} collectionId={current?.id} allTags={allTags} />
 
       <form key={hrefWith(sp, {})} className="flex flex-wrap items-end gap-3" action="/tycho/files">
+        <div className="min-w-56 flex-1">
+          <label htmlFor="q" className="label">
+            Search
+          </label>
+          <input id="q" name="q" type="search" defaultValue={q} placeholder="Title or filename" className="input" />
+        </div>
         <div>
           <label htmlFor="type" className="label">
             Type
