@@ -113,7 +113,7 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
         className={`card block cursor-pointer border-2 border-dashed p-8 text-center text-sm focus-within:border-accent ${over ? "border-accent bg-accent/10" : ""}`}
       >
         <span className="font-medium">Drop files here, or click to choose</span>
-        <span className="mt-1 block text-xs text-muted">Images up to 50 MB. PDFs, ebooks, audio and video up to 5 GB.</span>
+        <span className="mt-1 block text-xs text-muted">Images up to 50 MB. PDFs, ebooks, audio, video and archives up to 5 GB.</span>
         <input
           type="file"
           multiple
