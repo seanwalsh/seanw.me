@@ -6,6 +6,7 @@ export const CATEGORIES = {
   ebook: "Ebooks",
   audio: "Audio",
   video: "Video",
+  archive: "Archives",
 } as const;
 export type Category = keyof typeof CATEGORIES;
 export type FileType = { mime: string; label: string; category: Category };
@@ -29,8 +30,6 @@ const BY_EXTENSION: Record<string, FileType> = {
   azw: type("ebook", "AZW", "application/vnd.amazon.ebook"),
   azw3: type("ebook", "AZW3", "application/vnd.amazon.mobi8-ebook"),
   fb2: type("ebook", "FB2", "application/x-fictionbook+xml"),
-  cbz: type("ebook", "CBZ", "application/vnd.comicbook+zip"),
-  cbr: type("ebook", "CBR", "application/vnd.comicbook-rar"),
   mp3: type("audio", "MP3", "audio/mpeg"),
   wav: type("audio", "WAV", "audio/wav"),
   m4a: type("audio", "M4A", "audio/mp4"),
@@ -43,6 +42,18 @@ const BY_EXTENSION: Record<string, FileType> = {
   avi: type("video", "AVI", "video/x-msvideo"),
   mkv: type("video", "MKV", "video/x-matroska"),
   webm: type("video", "WebM", "video/webm"),
+  zip: type("archive", "ZIP", "application/zip"),
+  rar: type("archive", "RAR", "application/vnd.rar"),
+  "7z": type("archive", "7z", "application/x-7z-compressed"),
+  tar: type("archive", "TAR", "application/x-tar"),
+  gz: type("archive", "GZIP", "application/gzip"),
+  tgz: type("archive", "GZIP", "application/gzip"),
+  bz2: type("archive", "BZIP2", "application/x-bzip2"),
+  xz: type("archive", "XZ", "application/x-xz"),
+  cbz: type("archive", "CBZ (comic)", "application/vnd.comicbook+zip"),
+  cbr: type("archive", "CBR (comic)", "application/vnd.comicbook-rar"),
+  cb7: type("archive", "CB7 (comic)", "application/x-cb7"),
+  cbt: type("archive", "CBT (comic)", "application/x-cbt"),
 };
 
 export const typeOfName = (filename: string): FileType | undefined => {
@@ -89,7 +100,7 @@ export type Collection = { id: string; name: string };
 
 /** "this-file_name.jpg" → "This File Name". Existing capitals are kept (iPhone, NASA). */
 export function titleFromFilename(filename: string): string {
-  const stem = filename.replace(/\.[A-Za-z0-9]{1,5}$/, "");
+  const stem = filename.replace(/\.[A-Za-z0-9]{1,5}$/, "").replace(/\.tar$/i, "");
   const words = stem.split(/[-_.+\s]+/).filter(Boolean);
   return words.map((w) => (w === w.toLowerCase() ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(" ") || "Untitled";
 }
