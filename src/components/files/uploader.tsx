@@ -7,7 +7,8 @@ import { ACCEPT, formatBytes, titleFromFilename, uploadProblem, type Collection 
 import { sha256, uploadParts } from "@/lib/files/upload";
 
 type Status = "ready" | "uploading" | "done" | "duplicate" | "error";
-type Item = { key: number; file: File; status: Status; error?: string; progress?: string };
+// `retryable` marks a failure that clicking Upload again can fix. Rejected files (wrong type, too big) can't be.
+type Item = { key: number; file: File; status: Status; error?: string; progress?: string; retryable?: boolean };
 
 const LABELS: Record<Status, string> = {
   ready: "Ready",
@@ -32,23 +33,31 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
       const error = uploadProblem(file.name, file.size) ?? undefined;
       return { key: nextKey.current++, file, status: error ? "error" : "ready", error };
     });
-    // Drop finished rows when a new batch starts.
-    setItems((prev) => [...prev.filter((i) => i.status === "ready" || i.status === "uploading"), ...added]);
+    // Finished rows go when a new batch starts. Waiting and retryable rows stay.
+    setItems((prev) => [...prev.filter((i) => i.status === "ready" || i.status === "uploading" || i.retryable), ...added]);
   };
 
   const update = (key: number, patch: Partial<Item>) =>
     setItems((prev) => prev.map((i) => (i.key === key ? { ...i, ...patch } : i)));
 
-  async function uploadOne({ key, file }: Item) {
-    update(key, { status: "uploading" });
+  /** Returns whether the file made it in. A failure stays in the list so Upload can retry it. */
+  async function uploadOne({ key, file }: Item): Promise<boolean> {
+    const fail = (error: string) => {
+      update(key, { status: "error", error, retryable: true });
+      return false;
+    };
+    update(key, { status: "uploading", error: undefined, retryable: false });
     const percent = (label: string) => (fraction: number) =>
       update(key, { progress: `${label} ${Math.round(fraction * 100)}%` });
     try {
       const info = { hash: await sha256(file, percent("Reading")), filename: file.name, size: file.size };
       const batch = { tags: tags.join(","), collectionIds: chosen };
       const prepared = await prepareUpload(info, batch);
-      if (prepared.status === "error") return update(key, { status: "error", error: prepared.error });
-      if (prepared.status === "duplicate") return update(key, { status: "duplicate" });
+      if (prepared.status === "error") return fail(prepared.error);
+      if (prepared.status === "duplicate") {
+        update(key, { status: "duplicate" });
+        return true;
+      }
 
       let uploadId: string | undefined;
       if (prepared.status === "multipart") {
@@ -61,14 +70,16 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
         }
       } else {
         const put = await fetch(prepared.url, { method: "PUT", body: file, headers: { "Content-Type": prepared.contentType } });
-        if (!put.ok) return update(key, { status: "error", error: `Storage rejected the upload (${put.status})` });
+        if (!put.ok) return fail(`Storage rejected the upload (${put.status})`);
       }
 
       update(key, { progress: "Processing…" });
       const { error } = await finalizeUpload(info, batch, uploadId);
-      update(key, error ? { status: "error", error } : { status: "done" });
+      if (error) return fail(error);
+      update(key, { status: "done" });
+      return true;
     } catch {
-      update(key, { status: "error", error: "Network problem. Add the file again to retry." });
+      return fail("Network problem. Click Upload to retry.");
     }
   }
 
@@ -78,10 +89,14 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
     setChosen([]);
   };
 
+  const waiting = (i: Item) => i.status === "ready" || (i.status === "error" && i.retryable);
+
   async function uploadAll() {
     setBusy(true);
-    for (const item of items.filter((i) => i.status === "ready")) await uploadOne(item);
-    clearSettings();
+    let failed = 0;
+    for (const item of items.filter(waiting)) if (!(await uploadOne(item))) failed++;
+    // Failed files keep the batch's tags and collections for the retry.
+    if (!failed) clearSettings();
     setBusy(false);
   }
 
@@ -93,7 +108,9 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [busy]);
 
-  const ready = items.filter((i) => i.status === "ready").length;
+  const ready = items.filter(waiting).length;
+  const finished = items.filter((i) => i.status === "done" || i.status === "duplicate").length;
+  const onlyRetries = ready > 0 && items.every((i) => !waiting(i) || i.status === "error");
 
   return (
     <section aria-label="Upload files" className="space-y-3">
@@ -147,7 +164,7 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
                     onClick={() => {
                       const rest = items.filter((p) => p.key !== i.key);
                       setItems(rest);
-                      if (!rest.length) clearSettings();
+                      if (!rest.some(waiting)) clearSettings();
                     }}
                   >
                     ✕
@@ -181,8 +198,22 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
               </fieldset>
             )}
             <button type="button" className="btn-primary" disabled={busy || ready === 0} onClick={uploadAll}>
-              {busy ? "Uploading…" : `Upload ${ready} ${ready === 1 ? "file" : "files"}`}
+              {busy ? "Uploading…" : `${onlyRetries ? "Retry" : "Upload"} ${ready} ${ready === 1 ? "file" : "files"}`}
             </button>
+            {finished > 0 && (
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={busy}
+                onClick={() => {
+                  const rest = items.filter((i) => i.status !== "done" && i.status !== "duplicate");
+                  setItems(rest);
+                  if (!rest.some(waiting)) clearSettings();
+                }}
+              >
+                Clear {finished} finished
+              </button>
+            )}
           </div>
         </div>
       )}
