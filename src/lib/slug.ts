@@ -7,7 +7,7 @@ export const RESERVED_SLUGS = new Set(
   [
     "tycho", "info", "unlock", "gone", "api", "_next", "static", "public",
     "favicon.ico", "robots.txt", "sitemap.xml", "icon", "apple-icon", "manifest",
-    "admin", "login", "logout", "sign-in", "signin", "auth",
+    "feeds", "admin", "login", "logout", "sign-in", "signin", "auth",
   ].map((s) => s.toLowerCase()),
 );
 

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionButton } from "@/components/admin/action-button";
+import { ClickToPreview } from "@/components/files/click-to-preview";
 import { PdfThumbnailButton } from "@/components/files/pdf-thumbnail-button";
 import { TagField } from "@/components/files/tag-field";
 import { requireAdmin } from "@/lib/auth";
@@ -29,7 +30,7 @@ export default async function FileDetail({ params }: { params: Promise<{ id: str
   const key = originalKey(file.hash, file.original_filename);
   const category = typeOfMime(file.mime_type)?.category;
   const [preview, view, download] = await Promise.all([
-    isImage(file.mime_type) ? presignView(thumbKey(file.hash, "md")) : null,
+    hasThumbnail(file) ? presignView(thumbKey(file.hash, "md")) : null,
     presignView(key),
     presignView(key, file.original_filename),
   ]);
@@ -71,22 +72,26 @@ export default async function FileDetail({ params }: { params: Promise<{ id: str
 
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
         <div className="card flex flex-col items-center gap-3 self-start p-3">
-          {preview ? (
+          {isImage(file.mime_type) && preview ? (
             <a href={openable ? view : download} target={openable ? "_blank" : undefined} rel="noreferrer">
               {/* eslint-disable-next-line @next/next/no-img-element -- presigned S3 URL, already a thumbnail */}
               <img src={preview} alt={file.title} className="max-h-[70vh] max-w-full rounded-md" />
             </a>
-          ) : category === "audio" ? (
-            <audio controls preload="metadata" src={view} className="w-full" />
-          ) : category === "video" ? (
-            <video controls preload="metadata" src={view} className="max-h-[70vh] w-full rounded-md" />
-          ) : category === "document" ? (
+          ) : category === "audio" || category === "video" || category === "document" ? (
             <>
-              <iframe src={view} title={file.title} className="h-[70vh] w-full rounded-md" />
-              <a href={view} target="_blank" rel="noreferrer" className="text-sm text-accent hover:underline">
-                Open in a new tab
-              </a>
-              {!hasThumbnail(file) && <PdfThumbnailButton id={file.id} />}
+              <ClickToPreview
+                kind={category === "document" ? "pdf" : category}
+                src={view}
+                title={file.title}
+                poster={preview}
+                size={formatBytes(file.size_bytes)}
+              />
+              {category === "document" && (
+                <a href={view} target="_blank" rel="noreferrer" className="text-sm text-accent hover:underline">
+                  Open in a new tab
+                </a>
+              )}
+              {category === "document" && !hasThumbnail(file) && <PdfThumbnailButton id={file.id} />}
             </>
           ) : (
             <p className="p-10 text-sm text-muted">No preview for this type. Download it to open it.</p>
