@@ -1,5 +1,9 @@
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
+import { createExtractorFromFile } from "node-unrar-js";
 import type yauzl from "yauzl";
+import { downloadToFile } from "@/lib/files/s3";
 import { coverThumbnails } from "@/lib/files/thumbs";
 import { openZip, type OpenZip, type ZipSource } from "@/lib/files/zip";
 
@@ -111,4 +115,53 @@ export async function processEpub(source: ZipSource): Promise<Cover> {
   } finally {
     zip.close();
   }
+}
+
+const isPage = (name: string) =>
+  !name.startsWith("__MACOSX/") && !path.basename(name).startsWith(".") && IMAGE_EXTENSIONS.has(path.extname(name).toLowerCase());
+
+/** The scratch space on a Lambda is 512 MB, so a RAR bigger than this isn't attempted. */
+const MAX_RAR_BYTES = 400 * 1024 * 1024;
+
+/**
+ * A RAR comic. RAR can't be read a piece at a time like a zip, so the archive goes to a temp file
+ * (never into memory); listing it is quick, and only the first page is unpacked.
+ */
+export async function processRar(key: string, size: number): Promise<Cover> {
+  if (size > MAX_RAR_BYTES) throw new Error("RAR is too large to read");
+  const dir = await mkdtemp(path.join(tmpdir(), "rar-"));
+  try {
+    const filepath = path.join(dir, "comic.rar");
+    await downloadToFile(key, filepath);
+    const unpacked = path.join(dir, "pages");
+    const extractor = await createExtractorFromFile({ filepath, targetPath: unpacked });
+    const pages = [...extractor.getFileList().fileHeaders]
+      .filter((h) => !h.flags.directory && isPage(h.name))
+      .sort((a, b) => natural.compare(a.name, b.name));
+    if (!pages.length) throw new Error("No pages found");
+
+    for (const page of pages.slice(0, 3)) {
+      Array.from(extractor.extract({ files: [page.name] }).files); // unpacks to `unpacked`
+      const where = path.resolve(unpacked, page.name);
+      if (!where.startsWith(unpacked + path.sep)) continue; // never read outside the scratch folder
+      const bytes = await stat(where).then((st) => (st.size <= MAX_IMAGE_BYTES ? readFile(where) : null), () => null);
+      if (!bytes) continue;
+      try {
+        return { ...(await coverThumbnails(bytes)), metadata: { Pages: pages.length } };
+      } catch {
+        // not an image after all: try the next page
+      }
+    }
+    throw new Error("The first pages aren't readable images");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** A comic by what it really is: a `.cbr` is often a zip and a `.cbz` is sometimes a RAR. */
+export async function processComic(source: ZipSource, key: string): Promise<Cover> {
+  const magic = await source.read(0, 6);
+  if (magic.subarray(0, 2).toString("latin1") === "PK") return processCbz(source);
+  if (magic.subarray(0, 4).toString("latin1") === "Rar!") return processRar(key, source.size);
+  throw new Error("Not a zip or RAR archive");
 }
