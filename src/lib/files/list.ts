@@ -15,6 +15,7 @@ export function toListItems(rows: FileRow[], tagHref: (tag: string) => string): 
       dimensions: f.width ? `${f.width} × ${f.height}` : "",
       added: formatDate(f.created_at),
       tags: f.tags.map((name) => ({ name, href: tagHref(name) })),
+      hidden: f.hidden,
       thumbUrl: hasThumbnail(f) ? await presignView(thumbKey(f.hash, "sm")) : null,
     })),
   );

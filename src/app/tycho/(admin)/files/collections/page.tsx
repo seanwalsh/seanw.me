@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ConfirmAction } from "@/components/admin/confirm-action";
 import { FeedLink } from "@/components/files/feed-link";
+import { HiddenToggle } from "@/components/files/hidden-toggle";
 import { requireAdmin } from "@/lib/auth";
+import { showHidden } from "@/lib/files/hidden";
 import { SITE_URL } from "@/lib/env";
 import { createCollection, createFeed, deleteCollection, regenerateFeedLink } from "../actions";
 
@@ -10,7 +12,8 @@ export const metadata: Metadata = { title: "Collections" };
 
 export default async function Collections() {
   const { supabase } = await requireAdmin();
-  const { data, error } = await supabase.rpc("collection_summaries");
+  const shown = await showHidden();
+  const { data, error } = await supabase.rpc("collection_summaries", { p_include_hidden: shown });
   const collections = (data ?? []) as { id: string; name: string; file_count: number }[];
   const { data: kinds } = await supabase.from("collections").select("id, kind, feed_token");
   const feedTokens = new Map((kinds ?? []).filter((k) => k.kind === "opds").map((k) => [k.id as string, k.feed_token as string]));
@@ -20,7 +23,10 @@ export default async function Collections() {
       <Link href="/tycho/files" className="text-sm text-muted hover:text-fg">
         ← Files
       </Link>
-      <h1 className="text-2xl font-semibold">Collections</h1>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold">Collections</h1>
+        <HiddenToggle shown={shown} />
+      </div>
 
       <form action={createCollection} className="flex flex-wrap items-end gap-3">
         <div className="min-w-56 flex-1">

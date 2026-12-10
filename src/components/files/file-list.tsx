@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { addTags, addToCollection, removeFromCollection, setTrashed } from "@/app/tycho/(admin)/files/actions";
+import { addTags, addToCollection, removeFromCollection, setHidden, setTrashed } from "@/app/tycho/(admin)/files/actions";
 import type { Collection } from "@/lib/files/shared";
 
 export type ListItem = {
@@ -14,6 +14,7 @@ export type ListItem = {
   dimensions: string;
   added: string;
   tags: { name: string; href: string }[];
+  hidden: boolean;
   thumbUrl: string | null;
 };
 
@@ -130,6 +131,12 @@ export function FileList({
                   Remove from collection
                 </button>
               )}
+              <button type="button" className="btn-secondary" disabled={pending} onClick={() => run(async () => { await setHidden(ids, true); setSelected([]); })}>
+                Hide
+              </button>
+              <button type="button" className="btn-secondary" disabled={pending} onClick={() => run(async () => { await setHidden(ids, false); setSelected([]); })}>
+                Unhide
+              </button>
               <button type="button" className="btn-danger" disabled={pending} onClick={() => trashFiles(ids)}>
                 Move to trash
               </button>
@@ -161,6 +168,7 @@ export function FileList({
               </Link>
               <p className="truncate text-xs text-muted">{f.originalFilename}</p>
               <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted">
+                {f.hidden && <span className="font-medium text-fg">Hidden</span>}
                 <span>{f.type}</span>
                 <span>{f.size}</span>
                 {f.dimensions && <span>{f.dimensions}</span>}

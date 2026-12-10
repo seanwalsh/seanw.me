@@ -105,6 +105,7 @@ export type FileRow = {
   metadata: Record<string, string | number | boolean>;
   tags: string[];
   trashed_at: string | null;
+  hidden: boolean;
   created_at: string;
 };
 

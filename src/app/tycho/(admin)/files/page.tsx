@@ -3,6 +3,8 @@ import Link from "next/link";
 import { FileList } from "@/components/files/file-list";
 import { Uploader } from "@/components/files/uploader";
 import { requireAdmin } from "@/lib/auth";
+import { HiddenToggle } from "@/components/files/hidden-toggle";
+import { showHidden } from "@/lib/files/hidden";
 import { toListItems } from "@/lib/files/list";
 import { CATEGORIES, TYPES, type Collection, type FileRow } from "@/lib/files/shared";
 import { formatNumber } from "@/lib/format";
@@ -39,6 +41,7 @@ function hrefWith(sp: Search, patch: Partial<Search>) {
 export default async function Files({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
   const { supabase } = await requireAdmin();
+  const shown = await showHidden();
 
   const sort = SORTS[sp.sort && Object.hasOwn(SORTS, sp.sort) ? (sp.sort as SortKey) : "newest"];
   // `type` is either a category ("audio") or one MIME type.
@@ -58,13 +61,14 @@ export default async function Files({ searchParams }: { searchParams: Promise<Se
     .order("id")
     .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
   for (const word of words) query = query.or(titleOrNameHas(word));
+  if (!shown) query = query.eq("hidden", false);
   if (sp.collection) query = query.eq("collection_files.collection_id", sp.collection);
   if (type) query = query.in("mime_type", mimes);
   if (activeTags.length) query = query.contains("tags", activeTags);
 
   const [files, tagRows, collectionRows] = await Promise.all([
     query,
-    supabase.rpc("file_tags"),
+    supabase.rpc("file_tags", { p_include_hidden: shown }),
     supabase.from("collections").select("id, name").order("name"),
   ]);
   const rows = (files.data ?? []) as unknown as FileRow[];
@@ -82,7 +86,8 @@ export default async function Files({ searchParams }: { searchParams: Promise<Se
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">{current ? current.name : "Files"}</h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <HiddenToggle shown={shown} />
           <Link href="/tycho/files/collections" className="btn-ghost">
             Collections
           </Link>

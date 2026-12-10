@@ -6,6 +6,7 @@ import { ClickToPreview } from "@/components/files/click-to-preview";
 import { ThumbnailButton } from "@/components/files/thumbnail-button";
 import { TagField } from "@/components/files/tag-field";
 import { requireAdmin } from "@/lib/auth";
+import { showHidden } from "@/lib/files/hidden";
 import { presignView } from "@/lib/files/s3";
 import { COVER_FROM_ZIP, formatBytes, hasThumbnail, isImage, originalKey, thumbKey, typeOfMime, type Collection, type FileRow } from "@/lib/files/shared";
 import { formatDate } from "@/lib/format";
@@ -16,12 +17,13 @@ export const metadata: Metadata = { title: "File" };
 export default async function FileDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { supabase } = await requireAdmin();
+  const shown = await showHidden();
 
   const [{ data: file }, collectionRows, memberRows, tagRows] = await Promise.all([
     supabase.from("files").select("*").eq("id", id).maybeSingle<FileRow>(),
     supabase.from("collections").select("id, name").order("name"),
     supabase.from("collection_files").select("collection_id").eq("file_id", id),
-    supabase.rpc("file_tags"),
+    supabase.rpc("file_tags", { p_include_hidden: shown }),
   ]);
   if (!file) notFound();
 
@@ -55,7 +57,10 @@ export default async function FileDetail({ params }: { params: Promise<{ id: str
       </Link>
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="min-w-0 break-words text-2xl font-semibold">{file.title}</h1>
+        <h1 className="min-w-0 break-words text-2xl font-semibold">
+          {file.title}
+          {file.hidden && <span className="ml-3 rounded-full border border-border px-2 py-0.5 align-middle text-xs font-normal text-muted">Hidden</span>}
+        </h1>
         <div className="flex gap-2">
           <ActionButton
             action={setTrashed.bind(null, [file.id], !file.trashed_at)}
@@ -112,7 +117,7 @@ export default async function FileDetail({ params }: { params: Promise<{ id: str
         </div>
 
         <div className="space-y-6">
-          <form key={`${file.title}|${file.tags.join()}`} action={saveFile.bind(null, file.id)} className="card space-y-4 p-4">
+          <form key={`${file.title}|${file.tags.join()}|${file.hidden}`} action={saveFile.bind(null, file.id)} className="card space-y-4 p-4">
             <div>
               <label htmlFor="title" className="label">
                 Title
@@ -125,6 +130,13 @@ export default async function FileDetail({ params }: { params: Promise<{ id: str
               </label>
               <TagField name="tags" defaultValue={file.tags} suggestions={(tagRows.data ?? []) as string[]} />
             </div>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" name="hidden" defaultChecked={file.hidden} className="mt-0.5" />
+              <span>
+                Hidden content
+                <span className="hint block">Left out of lists, tags and counts unless hidden files are shown. OPDS feeds still include it.</span>
+              </span>
+            </label>
             <button type="submit" className="btn-primary">
               Save
             </button>
