@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { processImage, type ProcessedImage } from "@/lib/files/image";
+import { processCbz, processEpub } from "@/lib/files/archive";
 import { processPdf } from "@/lib/files/pdf";
 import {
   abortMultipart,
@@ -18,6 +19,7 @@ import {
   startMultipart,
 } from "@/lib/files/s3";
 import {
+  COVER_FROM_ZIP,
   HASH_PATTERN,
   originalKey,
   PROCESS_BYTES,
@@ -26,6 +28,7 @@ import {
   typeOfName,
   uploadProblem,
 } from "@/lib/files/shared";
+import { bufferSource, s3Source, type ZipSource } from "@/lib/files/zip";
 import { parseTags } from "@/lib/tags";
 
 type Supabase = Awaited<ReturnType<typeof requireAdmin>>["supabase"];
@@ -116,8 +119,21 @@ async function pdfThumbnails(hash: string, source: Buffer | { url: string }): Pr
   }
 }
 
-/** For PDFs added before thumbnails existed, or where rendering failed. */
-export async function generatePdfThumbnail(id: string): Promise<{ error?: string }> {
+/** The cover and facts from an EPUB or comic archive. One that can't be read is still kept, without a cover. */
+async function archiveCover(hash: string, mime: string, source: ZipSource): Promise<Record<string, string | number | boolean>> {
+  try {
+    const kind = COVER_FROM_ZIP[mime as keyof typeof COVER_FROM_ZIP];
+    const cover = await (kind === "epub" ? processEpub(source) : processCbz(source));
+    await putThumbnails(hash, cover);
+    return { ...cover.metadata, _thumbnail: true };
+  } catch (e) {
+    console.error("archiveCover", e);
+    return {};
+  }
+}
+
+/** For files added before thumbnails existed, or where making one failed. */
+export async function generateThumbnail(id: string): Promise<{ error?: string }> {
   const { supabase } = await requireAdmin();
   try {
     const { data: file, error } = await supabase
@@ -126,16 +142,23 @@ export async function generatePdfThumbnail(id: string): Promise<{ error?: string
       .eq("id", id)
       .single();
     check(error);
-    if (file!.mime_type !== "application/pdf") return { error: "Not a PDF" };
     const key = originalKey(file!.hash, file!.original_filename);
-    const source = file!.size_bytes <= PROCESS_BYTES ? await getObject(key) : { url: await presignView(key) };
-    const found = await pdfThumbnails(file!.hash, source);
-    if (!found.Pages) return { error: "Couldn't render this PDF. The server log has the reason." };
+    let found: Record<string, string | number | boolean>;
+    if (file!.mime_type === "application/pdf") {
+      const source = file!.size_bytes <= PROCESS_BYTES ? await getObject(key) : { url: await presignView(key) };
+      found = await pdfThumbnails(file!.hash, source);
+      if (!found.Pages) return { error: "Couldn't render this PDF. The server log has the reason." };
+    } else if (file!.mime_type in COVER_FROM_ZIP) {
+      found = await archiveCover(file!.hash, file!.mime_type, s3Source(key, file!.size_bytes));
+      if (!found._thumbnail) return { error: "Couldn't find a cover in this file. It may not be a zip. The server log has the reason." };
+    } else {
+      return { error: "This type has no thumbnails" };
+    }
     check((await supabase.from("files").update({ metadata: { ...file!.metadata, ...found } }).eq("id", id)).error);
     refresh();
     return {};
   } catch (e) {
-    console.error("generatePdfThumbnail", e);
+    console.error("generateThumbnail", e);
     return { error: "Couldn't generate the thumbnail" };
   }
 }
@@ -174,8 +197,12 @@ export async function finalizeUpload(info: UploadInfo, batch: Batch, uploadId?: 
       }
       await putThumbnails(info.hash, image);
     }
-    const pdfMetadata =
-      type.mime === "application/pdf" ? await pdfThumbnails(info.hash, data ?? { url: await presignView(key) }) : {};
+    const coverMetadata =
+      type.mime === "application/pdf"
+        ? await pdfThumbnails(info.hash, data ?? { url: await presignView(key) })
+        : type.mime in COVER_FROM_ZIP
+          ? await archiveCover(info.hash, type.mime, data ? bufferSource(data) : s3Source(key, size))
+          : {};
 
     const { data: row, error } = await supabase
       .from("files")
@@ -188,7 +215,7 @@ export async function finalizeUpload(info: UploadInfo, batch: Batch, uploadId?: 
         width: image?.width ?? null,
         height: image?.height ?? null,
         taken_at: image?.takenAt ?? null,
-        metadata: image?.metadata ?? pdfMetadata,
+        metadata: image?.metadata ?? coverMetadata,
       })
       .select("id")
       .single();

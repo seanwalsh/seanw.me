@@ -66,9 +66,21 @@ export const TYPES: FileType[] = [...new Map(Object.values(BY_EXTENSION).map((t)
 export const typeOfMime = (mime: string) => TYPES.find((t) => t.mime === mime);
 export const isImage = (mime: string) => typeOfMime(mime)?.category === "image";
 
-/** Images always have thumbnails. A PDF has them once its first page rendered, which records `Pages`. */
+/** Archive types whose cover is pulled out of the zip. A `.cbr` that is really a zip works too. */
+export const COVER_FROM_ZIP = {
+  "application/epub+zip": "epub",
+  "application/vnd.comicbook+zip": "cbz",
+  "application/vnd.comicbook-rar": "cbz",
+} as const;
+
+/**
+ * Images always have thumbnails. A PDF has them once its first page rendered, which records `Pages`.
+ * Anything else with a cover records `_thumbnail`; keys starting with `_` are bookkeeping, not shown.
+ */
 export const hasThumbnail = (file: Pick<FileRow, "mime_type" | "metadata">) =>
-  isImage(file.mime_type) || (file.mime_type === "application/pdf" && file.metadata.Pages !== undefined);
+  isImage(file.mime_type) ||
+  (file.mime_type === "application/pdf" && file.metadata.Pages !== undefined) ||
+  file.metadata._thumbnail === true;
 
 export const ACCEPT = Object.keys(BY_EXTENSION).map((e) => `.${e}`).join(",");
 /**
