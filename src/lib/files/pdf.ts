@@ -20,6 +20,9 @@ export async function processPdf(source: Buffer | { url: string }): Promise<{ pa
     cMapPacked: true,
     wasmUrl: `${ASSETS}/wasm/`,
     isEvalSupported: false,
+    // Decoding a scanned page's huge image peaks near 1.7 GB, and the server has 1 GB: the whole
+    // invocation dies and the file is never recorded. Larger images are left out of the thumbnail.
+    maxImageSize: 8 * 1024 * 1024,
     verbosity: 0,
   });
   // Give up before the web request times out; the file is then kept without a thumbnail.
