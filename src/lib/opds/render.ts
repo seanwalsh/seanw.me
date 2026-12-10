@@ -27,6 +27,7 @@ export function atomFeed(token: string, feed: Feed, { files, page, pages }: Feed
       `    <title>${escape(f.title)}</title>`,
       `    <updated>${new Date(f.created_at).toISOString()}</updated>`,
       ...f.tags.map((t) => `    <category term="${escape(t)}" label="${escape(t)}"/>`),
+      ...(typeof f.metadata.Author === "string" ? [`    <author><name>${escape(f.metadata.Author)}</name></author>`] : []),
       `    <dc:format>${escape(type?.label ?? f.mime_type)}</dc:format>`,
       `    <link rel="http://opds-spec.org/acquisition" href="${escape(asset(token, f, "download"))}" type="${escape(f.mime_type)}" length="${f.size_bytes}"/>`,
       ...(hasThumbnail(f)
@@ -74,6 +75,7 @@ export function jsonFeed(token: string, feed: Feed, { files, total, page, pages 
         "@type": "http://schema.org/Book",
         identifier: `urn:uuid:${f.id}`,
         title: f.title,
+        ...(typeof f.metadata.Author === "string" ? { author: f.metadata.Author } : {}),
         modified: new Date(f.created_at).toISOString(),
         ...(f.tags.length ? { subject: f.tags } : {}),
       },

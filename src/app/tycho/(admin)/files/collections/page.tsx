@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ConfirmAction } from "@/components/admin/confirm-action";
-import { CopyButton } from "@/components/admin/copy-button";
+import { FeedLink } from "@/components/files/feed-link";
 import { requireAdmin } from "@/lib/auth";
 import { SITE_URL } from "@/lib/env";
 import { createCollection, createFeed, deleteCollection, regenerateFeedLink } from "../actions";
@@ -77,8 +77,7 @@ export default async function Collections() {
                     Anyone with this link can read and download every file in the feed. Paste it into a reader app.
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
-                    <input readOnly aria-label={`Feed link for ${c.name}`} value={`${SITE_URL}/feeds/opds/${token}`} onFocus={(e) => e.currentTarget.select()} className="input min-w-0 flex-1 font-mono text-xs" />
-                    <CopyButton text={`${SITE_URL}/feeds/opds/${token}`} label="Copy link" />
+                    <FeedLink url={`${SITE_URL}/feeds/opds/${token}`} name={c.name} />
                     <ConfirmAction
                       action={regenerateFeedLink.bind(null, c.id)}
                       label="New link"

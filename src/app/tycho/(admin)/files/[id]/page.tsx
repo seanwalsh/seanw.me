@@ -3,11 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionButton } from "@/components/admin/action-button";
 import { ClickToPreview } from "@/components/files/click-to-preview";
-import { PdfThumbnailButton } from "@/components/files/pdf-thumbnail-button";
+import { ThumbnailButton } from "@/components/files/thumbnail-button";
 import { TagField } from "@/components/files/tag-field";
 import { requireAdmin } from "@/lib/auth";
 import { presignView } from "@/lib/files/s3";
-import { formatBytes, hasThumbnail, isImage, originalKey, thumbKey, typeOfMime, type Collection, type FileRow } from "@/lib/files/shared";
+import { COVER_FROM_ZIP, formatBytes, hasThumbnail, isImage, originalKey, thumbKey, typeOfMime, type Collection, type FileRow } from "@/lib/files/shared";
 import { formatDate } from "@/lib/format";
 import { addToCollection, removeFromCollection, saveFile, setTrashed } from "../actions";
 
@@ -43,7 +43,9 @@ export default async function FileDetail({ params }: { params: Promise<{ id: str
     ["Size", formatBytes(file.size_bytes)],
     ...(file.width ? [["Dimensions", `${file.width} × ${file.height}`] as [string, string]] : []),
     ["Added", formatDate(file.created_at, true)],
-    ...Object.entries(file.metadata).map(([k, v]): [string, string] => [k, String(v)]),
+    ...Object.entries(file.metadata)
+      .filter(([k]) => !k.startsWith("_"))
+      .map(([k, v]): [string, string] => [k, String(v)]),
   ];
 
   return (
@@ -91,10 +93,18 @@ export default async function FileDetail({ params }: { params: Promise<{ id: str
                   Open in a new tab
                 </a>
               )}
-              {category === "document" && !hasThumbnail(file) && <PdfThumbnailButton id={file.id} />}
+              {category === "document" && !hasThumbnail(file) && <ThumbnailButton id={file.id} />}
             </>
           ) : (
-            <p className="p-10 text-sm text-muted">No preview for this type. Download it to open it.</p>
+            <>
+              {preview ? (
+                // eslint-disable-next-line @next/next/no-img-element -- presigned S3 URL, already a thumbnail
+                <img src={preview} alt={file.title} className="max-h-[70vh] max-w-full rounded-md" />
+              ) : (
+                <p className="p-10 text-sm text-muted">No preview for this type. Download it to open it.</p>
+              )}
+              {!preview && file.mime_type in COVER_FROM_ZIP && <ThumbnailButton id={file.id} />}
+            </>
           )}
           {(category === "audio" || category === "video") && (
             <p className="text-xs text-muted">If it won&apos;t play, your browser doesn&apos;t support the format. Download it instead.</p>

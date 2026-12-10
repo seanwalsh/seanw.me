@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { generatePdfThumbnail } from "@/app/tycho/(admin)/files/actions";
+import { generateThumbnail } from "@/app/tycho/(admin)/files/actions";
 
-export function PdfThumbnailButton({ id }: { id: string }) {
+export function ThumbnailButton({ id }: { id: string }) {
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
   return (
@@ -12,7 +12,7 @@ export function PdfThumbnailButton({ id }: { id: string }) {
         type="button"
         className="btn-secondary"
         disabled={pending}
-        onClick={() => start(async () => setError((await generatePdfThumbnail(id)).error))}
+        onClick={() => start(async () => setError((await generateThumbnail(id)).error))}
       >
         {pending ? "Generating…" : "Generate thumbnail"}
       </button>

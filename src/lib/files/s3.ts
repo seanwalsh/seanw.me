@@ -66,6 +66,12 @@ export async function getObject(key: string): Promise<Buffer> {
   return Buffer.from(await res.Body!.transformToByteArray());
 }
 
+/** Bytes `start` to `end` inclusive. Lets a huge archive be read a piece at a time. */
+export async function getRange(key: string, start: number, end: number): Promise<Buffer> {
+  const res = await s3().send(new GetObjectCommand({ Bucket: bucket(), Key: key, Range: `bytes=${start}-${end}` }));
+  return Buffer.from(await res.Body!.transformToByteArray());
+}
+
 export async function putObject(key: string, body: Buffer, contentType: string) {
   await s3().send(new PutObjectCommand({ Bucket: bucket(), Key: key, Body: body, ContentType: contentType }));
 }
