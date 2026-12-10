@@ -1,4 +1,7 @@
 import "server-only";
+import { createWriteStream } from "node:fs";
+import type { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import {
   AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
@@ -64,6 +67,12 @@ export async function getObject(key: string): Promise<Buffer> {
   // Check the size before reading the body into memory.
   if ((res.ContentLength ?? 0) > PROCESS_BYTES) throw new Error("File is too large");
   return Buffer.from(await res.Body!.transformToByteArray());
+}
+
+/** Streams an object to disk, for formats that can only be read from a file. Never holds it in memory. */
+export async function downloadToFile(key: string, filepath: string) {
+  const res = await s3().send(new GetObjectCommand({ Bucket: bucket(), Key: key }));
+  await pipeline(res.Body as Readable, createWriteStream(filepath));
 }
 
 /** Bytes `start` to `end` inclusive. Lets a huge archive be read a piece at a time. */
