@@ -63,7 +63,7 @@ In the GitHub repo, go to **Settings → Secrets and variables → Actions** and
 
 ## Files
 
-`seanw.me/tycho/files` stores images (JPEG, PNG, WebP, GIF, AVIF, TIFF, SVG), PDFs, ebooks (EPUB, MOBI, AZW, AZW3, FB2), audio, video and archives (ZIP, RAR, 7z, TAR, GZIP, BZIP2, XZ, and the comic formats CBZ, CBR, CB7, CBT). Images can be up to 50 MB and other files up to 5 GB. HEIC isn't supported. Images and PDFs (first page) get thumbnails.
+`seanw.me/tycho/files` stores images (JPEG, PNG, WebP, GIF, AVIF, TIFF, SVG), PDFs, ebooks (EPUB, MOBI, AZW, AZW3, FB2), audio, video and archives (ZIP, RAR, 7z, TAR, GZIP, BZIP2, XZ, and the comic formats CBZ, CBR, CB7, CBT). Images can be up to 50 MB and other files up to 5 GB. HEIC isn't supported. Images and PDFs (first page) get thumbnails. Files can be marked hidden (checkbox on the file page, a Hide button for a selection, or "Hide these files" when uploading). The **Hidden files** switch at the top of Files, Collections and Trash shows or hides them in lists, tags and counts; it is per browser and off by default. OPDS feeds always include hidden files.
 
 - Bytes live in a private S3 bucket under `files/<sha256>/`; metadata, tags and collections live in Supabase.
 - The browser uploads straight to S3. Files over 50 MB go in 16 MB parts.

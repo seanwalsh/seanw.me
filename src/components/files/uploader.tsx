@@ -24,6 +24,7 @@ type Props = { collections: Collection[]; collectionId?: string; allTags: string
 export function Uploader({ collections, collectionId, allTags }: Props) {
   const [items, setItems] = useState<Item[]>([]);
   const [tags, setTags] = useState<string[]>([]);
+  const [hide, setHide] = useState(false);
   const [chosen, setChosen] = useState<string[]>(collectionId ? [collectionId] : []);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -57,7 +58,7 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
       update(key, { progress: `${label} ${Math.round(fraction * 100)}%` });
     try {
       const info = { hash: await sha256(file, percent("Reading"), signal), filename: file.name, size: file.size };
-      const batch = { tags: tags.join(","), collectionIds: chosen };
+      const batch = { tags: tags.join(","), collectionIds: chosen, hidden: hide };
       stage = "starting the upload";
       const prepared = await prepareUpload(info, batch);
       if (prepared.status === "error") return fail(prepared.error);
@@ -103,6 +104,7 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
   const clearSettings = () => {
     setTags([]);
     setChosen([]);
+    setHide(false);
   };
 
   const waiting = (i: Item) => i.status === "ready" || !!i.retryable;
@@ -209,6 +211,10 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
               </label>
               <TagInput id="batch-tags" value={tags} onChange={setTags} suggestions={allTags} disabled={busy} />
             </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={hide} disabled={busy} onChange={(e) => setHide(e.target.checked)} />
+              Hide these files
+            </label>
             {collections.length > 0 && (
               <fieldset className="w-full" disabled={busy}>
                 <legend className="label">Collections</legend>

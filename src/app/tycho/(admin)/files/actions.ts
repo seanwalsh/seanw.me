@@ -2,7 +2,9 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { requireAdmin } from "@/lib/auth";
+import { SHOW_HIDDEN_COOKIE } from "@/lib/files/hidden";
 import { processImage, type ProcessedImage } from "@/lib/files/image";
 import { processComic, processEpub } from "@/lib/files/archive";
 import { processPdf } from "@/lib/files/pdf";
@@ -33,7 +35,7 @@ import { parseTags } from "@/lib/tags";
 
 type Supabase = Awaited<ReturnType<typeof requireAdmin>>["supabase"];
 export type UploadInfo = { hash: string; filename: string; size: number };
-export type Batch = { tags: string; collectionIds: string[] };
+export type Batch = { tags: string; collectionIds: string[]; hidden?: boolean };
 
 const refresh = () => revalidatePath("/tycho/files", "layout");
 
@@ -44,6 +46,7 @@ function check(error: { message: string } | null) {
 async function applyBatch(supabase: Supabase, id: string, batch: Batch) {
   const tags = parseTags(batch.tags);
   if (tags.length) check((await supabase.rpc("add_file_tags", { p_ids: [id], p_tags: tags })).error);
+  if (batch.hidden) check((await supabase.from("files").update({ hidden: true }).eq("id", id)).error);
   if (batch.collectionIds.length) {
     check(
       (await supabase.from("collection_files").upsert(
@@ -248,9 +251,32 @@ export async function saveFile(id: string, form: FormData) {
   check(
     (await supabase
       .from("files")
-      .update({ ...(title ? { title } : {}), tags: parseTags(String(form.get("tags") ?? "")) })
+      .update({
+        ...(title ? { title } : {}),
+        tags: parseTags(String(form.get("tags") ?? "")),
+        hidden: form.get("hidden") === "on",
+      })
       .eq("id", id)).error,
   );
+  refresh();
+}
+
+export async function setHidden(ids: string[], hidden: boolean) {
+  const { supabase } = await requireAdmin();
+  check((await supabase.from("files").update({ hidden }).in("id", ids)).error);
+  refresh();
+}
+
+/** The setting that shows or hides hidden files. Kept in a cookie, so it is per browser. */
+export async function setShowHidden(show: boolean) {
+  await requireAdmin();
+  (await cookies()).set(SHOW_HIDDEN_COOKIE, show ? "1" : "0", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/tycho",
+    maxAge: 60 * 60 * 24 * 365,
+  });
   refresh();
 }
 
