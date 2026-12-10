@@ -1,6 +1,6 @@
 "use server";
 
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { processImage, type ProcessedImage } from "@/lib/files/image";
@@ -250,6 +250,25 @@ export async function createCollection(form: FormData) {
   if (!name) return;
   const { error } = await supabase.from("collections").insert({ name });
   if (error && error.code !== "23505") check(error); // already exists: nothing to do
+  refresh();
+}
+
+const newFeedToken = () => randomBytes(32).toString("base64url"); // 43 characters
+
+/** A collection that e-reader apps can read as an OPDS feed through its secret link. */
+export async function createFeed(form: FormData) {
+  const { supabase } = await requireAdmin();
+  const name = String(form.get("name") ?? "").trim().slice(0, 100);
+  if (!name) return;
+  const { error } = await supabase.from("collections").insert({ name, kind: "opds", feed_token: newFeedToken() });
+  if (error && error.code !== "23505") check(error); // already exists: nothing to do
+  refresh();
+}
+
+/** Cuts off every app using the old link. */
+export async function regenerateFeedLink(id: string) {
+  const { supabase } = await requireAdmin();
+  check((await supabase.from("collections").update({ feed_token: newFeedToken() }).eq("id", id).eq("kind", "opds")).error);
   refresh();
 }
 
