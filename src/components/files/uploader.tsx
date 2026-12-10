@@ -6,7 +6,7 @@ import { cancelUpload, finalizeUpload, getPartUrl, prepareUpload } from "@/app/t
 import { ACCEPT, formatBytes, titleFromFilename, uploadProblem, type Collection } from "@/lib/files/shared";
 import { sha256, uploadParts } from "@/lib/files/upload";
 
-type Status = "ready" | "uploading" | "done" | "duplicate" | "error";
+type Status = "ready" | "uploading" | "done" | "duplicate" | "error" | "stopped";
 // `retryable` marks a failure that clicking Upload again can fix. Rejected files (wrong type, too big) can't be.
 type Item = { key: number; file: File; status: Status; error?: string; progress?: string; retryable?: boolean };
 
@@ -16,6 +16,7 @@ const LABELS: Record<Status, string> = {
   done: "Added",
   duplicate: "Already in library",
   error: "Failed",
+  stopped: "Stopped",
 };
 
 type Props = { collections: Collection[]; collectionId?: string; allTags: string[] };
@@ -26,7 +27,10 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
   const [chosen, setChosen] = useState<string[]>(collectionId ? [collectionId] : []);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [pausing, setPausing] = useState(false);
   const nextKey = useRef(0);
+  const abort = useRef<AbortController | null>(null);
+  const pause = useRef(false);
 
   const add = (files: FileList | null) => {
     const added = Array.from(files ?? []).map((file): Item => {
@@ -41,17 +45,20 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
     setItems((prev) => prev.map((i) => (i.key === key ? { ...i, ...patch } : i)));
 
   /** Returns whether the file made it in. A failure stays in the list so Upload can retry it. */
-  async function uploadOne({ key, file }: Item): Promise<boolean> {
+  async function uploadOne({ key, file }: Item, signal: AbortSignal): Promise<boolean> {
     const fail = (error: string) => {
       update(key, { status: "error", error, retryable: true });
       return false;
     };
+    // What was happening when something threw, so the row can say where it went wrong.
+    let stage = "reading the file";
     update(key, { status: "uploading", error: undefined, retryable: false });
     const percent = (label: string) => (fraction: number) =>
       update(key, { progress: `${label} ${Math.round(fraction * 100)}%` });
     try {
-      const info = { hash: await sha256(file, percent("Reading")), filename: file.name, size: file.size };
+      const info = { hash: await sha256(file, percent("Reading"), signal), filename: file.name, size: file.size };
       const batch = { tags: tags.join(","), collectionIds: chosen };
+      stage = "starting the upload";
       const prepared = await prepareUpload(info, batch);
       if (prepared.status === "error") return fail(prepared.error);
       if (prepared.status === "duplicate") {
@@ -59,27 +66,36 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
         return true;
       }
 
+      stage = "sending it to storage";
       let uploadId: string | undefined;
       if (prepared.status === "multipart") {
         uploadId = prepared.uploadId;
         try {
-          await uploadParts(file, (part) => getPartUrl(info, prepared.uploadId, part), percent("Uploading"));
+          await uploadParts(file, (part) => getPartUrl(info, prepared.uploadId, part), percent("Uploading"), signal);
         } catch (e) {
           await cancelUpload(info, prepared.uploadId);
           throw e;
         }
       } else {
-        const put = await fetch(prepared.url, { method: "PUT", body: file, headers: { "Content-Type": prepared.contentType } });
+        const put = await fetch(prepared.url, { method: "PUT", body: file, headers: { "Content-Type": prepared.contentType }, signal });
         if (!put.ok) return fail(`Storage rejected the upload (${put.status})`);
       }
 
+      stage = "recording it in the library";
       update(key, { progress: "Processing…" });
       const { error } = await finalizeUpload(info, batch, uploadId);
       if (error) return fail(error);
       update(key, { status: "done" });
       return true;
-    } catch {
-      return fail("Network problem. Click Upload to retry.");
+    } catch (e) {
+      if (signal.aborted) {
+        update(key, { status: "stopped", error: undefined, progress: undefined, retryable: true });
+        return false;
+      }
+      console.error(`Upload of ${file.name} failed while ${stage}`, e);
+      // "Failed to fetch" is all a browser says when a connection drops or a request is blocked.
+      const reason = e instanceof Error && e.message ? e.message : "unknown error";
+      return fail(`Failed while ${stage}: ${reason}. Click Upload to retry.`);
     }
   }
 
@@ -89,14 +105,26 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
     setChosen([]);
   };
 
-  const waiting = (i: Item) => i.status === "ready" || (i.status === "error" && i.retryable);
+  const waiting = (i: Item) => i.status === "ready" || !!i.retryable;
 
   async function uploadAll() {
+    const controller = new AbortController();
+    abort.current = controller;
+    pause.current = false;
     setBusy(true);
-    let failed = 0;
-    for (const item of items.filter(waiting)) if (!(await uploadOne(item))) failed++;
-    // Failed files keep the batch's tags and collections for the retry.
-    if (!failed) clearSettings();
+    // Anything that fails, stops or is held back keeps the batch's tags and collections for later.
+    let complete = true;
+    for (const item of items.filter(waiting)) {
+      if (controller.signal.aborted || pause.current) {
+        complete = false;
+        break;
+      }
+      if (!(await uploadOne(item, controller.signal))) complete = false;
+    }
+    if (complete) clearSettings();
+    abort.current = null;
+    pause.current = false;
+    setPausing(false);
     setBusy(false);
   }
 
@@ -110,7 +138,8 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
 
   const ready = items.filter(waiting).length;
   const finished = items.filter((i) => i.status === "done" || i.status === "duplicate").length;
-  const onlyRetries = ready > 0 && items.every((i) => !waiting(i) || i.status === "error");
+  const fresh = items.some((i) => i.status === "ready");
+  const label = fresh ? "Upload" : items.some((i) => i.status === "stopped") ? "Resume" : "Retry";
 
   return (
     <section aria-label="Upload files" className="space-y-3">
@@ -198,8 +227,18 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
               </fieldset>
             )}
             <button type="button" className="btn-primary" disabled={busy || ready === 0} onClick={uploadAll}>
-              {busy ? "Uploading…" : `${onlyRetries ? "Retry" : "Upload"} ${ready} ${ready === 1 ? "file" : "files"}`}
+              {busy ? "Uploading…" : `${label} ${ready} ${ready === 1 ? "file" : "files"}`}
             </button>
+            {busy && (
+              <>
+                <button type="button" className="btn-secondary" disabled={pausing} onClick={() => { pause.current = true; setPausing(true); }}>
+                  {pausing ? "Pausing after this file…" : "Pause after this file"}
+                </button>
+                <button type="button" className="btn-danger" onClick={() => abort.current?.abort()}>
+                  Stop
+                </button>
+              </>
+            )}
             {finished > 0 && (
               <button
                 type="button"
