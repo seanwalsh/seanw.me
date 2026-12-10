@@ -3,9 +3,10 @@ import { createSHA256 } from "hash-wasm";
 import { PART_BYTES } from "@/lib/files/shared";
 
 /** SHA-256 read in chunks, so a multi-gigabyte file is never held in memory. */
-export async function sha256(file: Blob, onProgress: (fraction: number) => void) {
+export async function sha256(file: Blob, onProgress: (fraction: number) => void, signal?: AbortSignal) {
   const hasher = await createSHA256();
   for (let at = 0; at < file.size; at += PART_BYTES) {
+    signal?.throwIfAborted();
     hasher.update(new Uint8Array(await file.slice(at, at + PART_BYTES).arrayBuffer()));
     onProgress(Math.min(1, (at + PART_BYTES) / file.size));
   }
@@ -17,6 +18,7 @@ export async function uploadParts(
   file: Blob,
   getUrl: (partNumber: number) => Promise<string>,
   onProgress: (fraction: number) => void,
+  signal?: AbortSignal,
 ) {
   const count = Math.ceil(file.size / PART_BYTES);
   let next = 0;
@@ -27,18 +29,18 @@ export async function uploadParts(
     const body = file.slice(index * PART_BYTES, (index + 1) * PART_BYTES);
     for (let attempt = 1; ; attempt++) {
       try {
-        const res = await fetch(await getUrl(index + 1), { method: "PUT", body });
+        const res = await fetch(await getUrl(index + 1), { method: "PUT", body, signal });
         if (!res.ok) throw new Error(`Part rejected (${res.status})`);
         return;
       } catch (e) {
-        if (attempt === 3) throw e;
+        if (attempt === 3 || signal?.aborted) throw e;
         await new Promise((resolve) => setTimeout(resolve, attempt * 2000));
       }
     }
   }
 
   async function worker() {
-    while (!failed && next < count) {
+    while (!failed && !signal?.aborted && next < count) {
       try {
         await send(next++);
       } catch (e) {
@@ -53,4 +55,5 @@ export async function uploadParts(
   const results = await Promise.allSettled([worker(), worker(), worker()]);
   const rejected = results.find((r) => r.status === "rejected");
   if (rejected) throw rejected.reason;
+  signal?.throwIfAborted();
 }
