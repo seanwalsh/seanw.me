@@ -78,7 +78,8 @@ needs) with an `index.ts` barrel as its only public surface.
 |---|---|
 | `files` | The library: upload, S3, thumbnails and covers, tags, collections, hidden files, server actions in `lib/actions.ts` |
 | `opds` | OPDS feeds. Imports the `files` barrel; `files` never imports `opds` |
-| `links` | Short links, click logging, analytics, CSV, QR, server actions in `lib/actions.ts` |
+| `links` | Short links, click logging, analytics (`LinksOverview`, shown on `/tycho/links`), CSV, QR, server actions in `lib/actions.ts` |
+| `bookmarks` | Bookmarks and groups (the `/tycho` home), `lib/save.ts` behind `POST /api/bookmarks` (bearer `BOOKMARKS_TOKEN`, secret-key client, outside the `/tycho` middleware). Imports the `links` barrel for short links. The Chrome extension lives in `extension/`, outside `src` |
 
 **Import rules, enforced by `eslint-plugin-boundaries` (`npm run lint`):**
 

@@ -1,75 +1,92 @@
-import Link from "next/link";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
-import { getStats, parseRange, RANGES } from "@/features/links";
-import { formatNumber, shortDisplay } from "@/lib/format";
-import { Analytics } from "@/features/links";
-import { RangePicker } from "@/features/links";
-import { Stat } from "@/features/links";
+import { SITE_URL } from "@/lib/env";
+import { AddBookmark, AddGroup, Board, type Bookmark, type Group } from "@/features/bookmarks";
 
-export const metadata: Metadata = { title: "Dashboard" };
+export const metadata: Metadata = { title: "Bookmarks" };
 
-export default async function Dashboard({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
-  const range = parseRange((await searchParams).range);
+type Search = { q?: string; tag?: string };
+
+export default async function Bookmarks({ searchParams }: { searchParams: Promise<Search> }) {
+  const sp = await searchParams;
+  const q = sp.q?.trim() ?? "";
   const { supabase } = await requireAdmin();
 
-  const [stats, all, active] = await Promise.all([
-    getStats(range),
-    supabase.from("links").select("id", { count: "exact", head: true }),
-    supabase.from("links").select("id", { count: "exact", head: true }).eq("archived", false),
-  ]);
-
-  const totalLinks = all.count ?? 0;
-
-  if (totalLinks === 0) {
-    return (
-      <div className="card mx-auto mt-10 max-w-md p-10 text-center">
-        <p className="text-4xl" aria-hidden>
-          🔭
-        </p>
-        <h1 className="mt-4 text-xl font-semibold">No links yet</h1>
-        <p className="mt-2 text-sm text-muted">Shorten your first link and its clicks will show up here.</p>
-        <Link href="/tycho/links/new" className="btn-primary mt-6">
-          Create your first link
-        </Link>
-      </div>
-    );
+  let query = supabase
+    .from("bookmarks")
+    .select("*, link:links(slug)")
+    .order("position")
+    .order("created_at", { ascending: false });
+  if (q) {
+    const term = q.replace(/[%,()]/g, " ");
+    query = query.or(`title.ilike.%${term}%,url.ilike.%${term}%,note.ilike.%${term}%`);
   }
+  if (sp.tag) query = query.contains("tags", [sp.tag]);
+
+  const [{ data, error }, groupRows, tagRows] = await Promise.all([
+    query,
+    supabase.from("bookmark_groups").select("id, name, position").order("position").order("created_at"),
+    supabase.from("bookmarks").select("tags"),
+  ]);
+  const bookmarks = (data ?? []) as Bookmark[];
+  const groups = (groupRows.data ?? []) as Group[];
+  const allTags = [...new Set((tagRows.data ?? []).flatMap((r) => r.tags as string[]))].sort();
+  const filtered = !!(q || sp.tag);
+  const total = tagRows.data?.length ?? 0;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">Dashboard</h1>
-        <RangePicker current={range} basePath="/tycho" />
+        <h1 className="text-2xl font-semibold">Bookmarks</h1>
+        <AddGroup />
       </div>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="Clicks" value={formatNumber(stats.total)} hint={RANGES[range].label} />
-        <Stat label="QR scans" value={formatNumber(stats.qr)} hint={RANGES[range].label} />
-        <Stat label="Active links" value={formatNumber(active.count ?? 0)} hint={`${formatNumber(totalLinks)} total`} />
-        <Stat label="Bot visits filtered" value={formatNumber(stats.bots)} hint="Link previews and crawlers" />
-      </div>
+      <AddBookmark groups={groups} />
 
-      <Analytics stats={stats} />
+      <search>
+        <form className="flex flex-wrap items-end gap-3" action="/tycho">
+          <div className="min-w-56 flex-1">
+            <label htmlFor="q" className="label">
+              Search bookmarks
+            </label>
+            <input id="q" name="q" type="search" defaultValue={q} className="input" />
+          </div>
+          <div>
+            <label htmlFor="tag" className="label">
+              Tag
+            </label>
+            <select id="tag" name="tag" defaultValue={sp.tag ?? ""} className="input">
+              <option value="">All tags</option>
+              {allTags.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button type="submit" className="btn-secondary">
+            Search
+          </button>
+          {filtered && (
+            <Link href="/tycho" className="btn-ghost">
+              Clear
+            </Link>
+          )}
+        </form>
+      </search>
 
-      <section className="card p-5">
-        <h3 className="text-sm font-semibold">Top links</h3>
-        {stats.top_links.length === 0 ? (
-          <p className="mt-4 text-sm text-muted">No clicks in this range.</p>
-        ) : (
-          <ol className="mt-3 divide-y divide-border">
-            {stats.top_links.map((l) => (
-              <li key={l.id} className="flex items-center justify-between gap-4 py-2.5 text-sm">
-                <Link href={`/tycho/links/${l.id}`} className="min-w-0 hover:underline">
-                  <span className="block truncate font-medium">{l.title || shortDisplay(l.slug)}</span>
-                  <span className="block truncate font-mono text-xs text-accent">{shortDisplay(l.slug)}</span>
-                </Link>
-                <span className="tabular-nums text-muted">{formatNumber(l.clicks)}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
+      {error && <p className="text-sm text-danger">{error.message}</p>}
+
+      {total === 0 ? (
+        <div className="card p-10 text-center text-sm text-muted">
+          No bookmarks yet. Add one above, or save a page with the Chrome extension (see <code>extension/README.md</code>).
+        </div>
+      ) : bookmarks.length === 0 ? (
+        <div className="card p-10 text-center text-sm text-muted">No bookmarks match. Try a different search.</div>
+      ) : (
+        <Board groups={groups} bookmarks={bookmarks} siteUrl={SITE_URL} filtered={filtered} />
+      )}
     </div>
   );
 }

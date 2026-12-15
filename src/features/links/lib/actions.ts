@@ -4,7 +4,8 @@ import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
-import { randomSlug, validateSlug } from "@/features/links/lib/slug";
+import { insertWithRandomSlug } from "@/features/links/lib/create";
+import { validateSlug } from "@/features/links/lib/slug";
 import { parseTags } from "@/lib/tags";
 import { fetchPageTitle, normalizeDestination } from "@/features/links/lib/url";
 
@@ -14,21 +15,6 @@ export type FieldErrors = Partial<
 export type SaveState = { errors?: FieldErrors };
 
 const REDIRECT_TYPES = new Set([301, 302, 307, 308]);
-
-type Supabase = Awaited<ReturnType<typeof requireAdmin>>["supabase"];
-
-/** Insert with a random slug, retrying on the rare collision. */
-async function insertWithRandomSlug(supabase: Supabase, row: Record<string, unknown>) {
-  for (let i = 0; i < 5; i++) {
-    const result = await supabase
-      .from("links")
-      .insert({ ...row, slug: randomSlug(i < 3 ? 6 : 8) })
-      .select("id")
-      .single();
-    if (result.error?.code !== "23505") return result;
-  }
-  return { data: null, error: { message: "Couldn't find a free short code. Try again.", code: "slug" } };
-}
 
 export async function saveLink(_prev: SaveState, form: FormData): Promise<SaveState> {
   const { supabase } = await requireAdmin();
