@@ -1,7 +1,7 @@
 import "server-only";
-import type { ListItem } from "@/components/files/file-list";
-import { presignView } from "@/lib/files/s3";
-import { formatBytes, hasThumbnail, thumbKey, typeOfMime, type FileRow } from "@/lib/files/shared";
+import type { ListItem } from "@/features/files/components/file-list";
+import { presignView } from "@/features/files/lib/s3";
+import { formatBytes, hasThumbnail, thumbKey, typeOfMime, type FileRow } from "@/features/files/lib/shared";
 import { formatDate } from "@/lib/format";
 
 export function toListItems(rows: FileRow[], tagHref: (tag: string) => string): Promise<ListItem[]> {

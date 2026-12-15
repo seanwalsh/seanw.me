@@ -70,7 +70,31 @@ _Add your build and test commands here_
 
 ## Architecture Overview
 
-_Add a brief overview of your project architecture_
+Next.js 15 App Router, organised as feature slices. Each capability is a self-contained
+folder under `src/features/<kebab-name>/` (`components/`, `lib/`, `types/` ... only what it
+needs) with an `index.ts` barrel as its only public surface.
+
+| Feature | Owns |
+|---|---|
+| `files` | The library: upload, S3, thumbnails and covers, tags, collections, hidden files, server actions in `lib/actions.ts` |
+| `opds` | OPDS feeds. Imports the `files` barrel; `files` never imports `opds` |
+| `links` | Short links, click logging, analytics, CSV, QR, server actions in `lib/actions.ts` |
+
+**Import rules, enforced by `eslint-plugin-boundaries` (`npm run lint`):**
+
+| Layer | Is | May import |
+|---|---|---|
+| `app` | `src/app` routes | feature **barrels**, `shell`, `shared`, other routes |
+| `shell` | `src/components/templates` | feature **barrels**, `shared` |
+| `feature` | `src/features/<name>/**` | own internals by full path, other feature **barrels**, `shared` |
+| `shared` | `src/lib`, `src/components/{primitives,composites}` | `shared` only |
+
+- From outside a feature, import `@/features/<name>`. Never a path into it.
+- Inside a feature, import siblings by full path (`@/features/files/lib/s3`). `"use client"`
+  components must never import their own barrel (it would drag server code into the bundle).
+- A type or helper used by more than one feature belongs in `src/lib`, not in a feature.
+- Routes stay in `src/app`; keep pages thin and put logic in the feature.
+- Skills: `feature-slices` (the rules) and `refactor-to-feature-slices` (converting a project, adding a slice) in `~/.claude/skills`.
 
 ## Conventions & Patterns
 

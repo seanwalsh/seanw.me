@@ -4,9 +4,9 @@ import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
-import { randomSlug, validateSlug } from "@/lib/slug";
+import { randomSlug, validateSlug } from "@/features/links/lib/slug";
 import { parseTags } from "@/lib/tags";
-import { fetchPageTitle, normalizeDestination } from "@/lib/url";
+import { fetchPageTitle, normalizeDestination } from "@/features/links/lib/url";
 
 export type FieldErrors = Partial<
   Record<"destination" | "slug" | "max_clicks" | "expires_at" | "expired_redirect" | "form", string>

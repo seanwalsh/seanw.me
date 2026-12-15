@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { LinkForm } from "@/components/admin/link-form";
+import { LinkForm } from "@/features/links";
 import { SITE_HOST } from "@/lib/env";
 
 export const metadata: Metadata = { title: "Create link" };

@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ConfirmAction } from "@/components/admin/confirm-action";
-import { FeedLink } from "@/components/files/feed-link";
-import { HiddenToggle } from "@/components/files/hidden-toggle";
+import { ConfirmAction } from "@/components/primitives/confirm-action";
+import { FeedLink } from "@/features/files";
+import { HiddenToggle } from "@/features/files";
 import { requireAdmin } from "@/lib/auth";
-import { showHidden } from "@/lib/files/hidden";
+import { showHidden } from "@/features/files";
 import { SITE_URL } from "@/lib/env";
-import { createCollection, createFeed, deleteCollection, regenerateFeedLink } from "../actions";
+import { createCollection, createFeed, deleteCollection, regenerateFeedLink } from "@/features/files";
 
 export const metadata: Metadata = { title: "Collections" };
 

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SpaceScene } from "@/components/space-scene";
+import { SpaceScene } from "@/components/composites/space-scene";
 
 export const metadata: Metadata = { title: "Link not found · seanw.me" };
 

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { LinkForm } from "@/components/admin/link-form";
+import { LinkForm } from "@/features/links";
 import { requireAdmin } from "@/lib/auth";
 import { SITE_HOST } from "@/lib/env";
-import type { Link } from "@/lib/types";
+import type { Link } from "@/features/links";
 
 export const metadata: Metadata = { title: "Edit link" };
 

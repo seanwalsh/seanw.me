@@ -92,15 +92,21 @@ If you create the bucket yourself, skip step 2. It needs public access blocked, 
 ## Project layout
 
 ```
-src/app/[slug]/route.ts        redirect hot path (one Supabase RPC: resolve_link)
-src/app/info/[slug]            "+" preview page
-src/app/unlock/[slug]          password prompt
-src/app/gone                   missing/expired page
-src/app/api/keepalive          daily heartbeat
-src/app/tycho/(admin)/files    file library, collections, trash
-src/lib/files                  S3 access, thumbnails and EXIF
-src/app/tycho/sign-in          sign-in
-src/app/tycho/(admin)          dashboard, links, link detail, bulk create
+src/app/                       routes only: thin pages and handlers that compose features
+  [slug]/route.ts              redirect hot path (one Supabase RPC: resolve_link)
+  info/[slug]                  "+" preview page
+  unlock/[slug]                password prompt
+  gone                         missing/expired page
+  api/keepalive                daily heartbeat
+  feeds/opds/[token]           OPDS feed routes
+  tycho/sign-in                sign-in
+  tycho/(admin)                dashboard, links, files, collections, trash
+src/features/<name>/           one self-contained slice per capability, public surface is index.ts
+  files/                       library: upload, S3, thumbnails, covers, tags, collections, hidden
+  opds/                        OPDS 1.2 / 2.0 feeds (imports the files barrel)
+  links/                       short links, click logging, analytics, CSV, QR
+src/components/                shared UI only: primitives/, composites/, templates/ (layout shells)
+src/lib/                       shared: auth, env, format, tags, supabase clients
 src/middleware.ts              Supabase session refresh and auth gate for /tycho
 supabase/migrations            schema, RLS, and the resolve_link and link_stats functions
 ```

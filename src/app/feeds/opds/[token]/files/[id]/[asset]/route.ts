@@ -1,7 +1,7 @@
-import { originalKey, hasThumbnail, thumbKey } from "@/lib/files/shared";
-import { presignView } from "@/lib/files/s3";
-import { loadFeed, loadFeedFile } from "@/lib/opds/feed";
-import { opdsNotFound, QUIET } from "@/lib/opds/response";
+import { originalKey, hasThumbnail, thumbKey } from "@/features/files";
+import { presignView } from "@/features/files";
+import { loadFeed, loadFeedFile } from "@/features/opds";
+import { opdsNotFound, QUIET } from "@/features/opds";
 
 export const dynamic = "force-dynamic";
 

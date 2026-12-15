@@ -1,11 +1,11 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/auth";
-import { getStats, parseRange, RANGES } from "@/lib/stats";
+import { getStats, parseRange, RANGES } from "@/features/links";
 import { formatNumber, shortDisplay } from "@/lib/format";
-import { Analytics } from "@/components/admin/analytics";
-import { RangePicker } from "@/components/admin/range-picker";
-import { Stat } from "@/components/admin/stat";
+import { Analytics } from "@/features/links";
+import { RangePicker } from "@/features/links";
+import { Stat } from "@/features/links";
 
 export const metadata: Metadata = { title: "Dashboard" };
 

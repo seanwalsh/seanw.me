@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { generateThumbnail } from "@/app/tycho/(admin)/files/actions";
+import { generateThumbnail } from "@/features/files/lib/actions";
 
 export function ThumbnailButton({ id }: { id: string }) {
   const [error, setError] = useState<string>();

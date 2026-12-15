@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { RANGES, type RangeKey } from "@/lib/stats";
+import { RANGES, type RangeKey } from "@/features/links/lib/stats";
 
 export function RangePicker({ current, basePath }: { current: RangeKey; basePath: string }) {
   return (

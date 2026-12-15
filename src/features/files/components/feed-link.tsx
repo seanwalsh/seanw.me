@@ -1,6 +1,6 @@
 "use client";
 
-import { CopyButton } from "@/components/admin/copy-button";
+import { CopyButton } from "@/components/primitives/copy-button";
 
 /** A feed's secret link: selects itself when focused, and copies on request. */
 export function FeedLink({ url, name }: { url: string; name: string }) {

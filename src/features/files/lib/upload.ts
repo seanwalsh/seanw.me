@@ -1,6 +1,6 @@
 // Browser-side upload helpers.
 import { createSHA256 } from "hash-wasm";
-import { PART_BYTES } from "@/lib/files/shared";
+import { PART_BYTES } from "@/features/files/lib/shared";
 
 /** SHA-256 read in chunks, so a multi-gigabyte file is never held in memory. */
 export async function sha256(file: Blob, onProgress: (fraction: number) => void, signal?: AbortSignal) {

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { signOut } from "../sign-in/actions";
-import { NavLinks } from "@/components/admin/nav-links";
+import { NavLinks } from "@/components/templates/nav-links";
 
 export const metadata: Metadata = { title: { default: "Tycho", template: "%s · Tycho" } };
 export const dynamic = "force-dynamic";

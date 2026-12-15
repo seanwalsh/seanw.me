@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { BulkForm } from "@/components/admin/bulk-form";
+import { BulkForm } from "@/features/links";
 import { SITE_HOST } from "@/lib/env";
 
 export const metadata: Metadata = { title: "Bulk create" };

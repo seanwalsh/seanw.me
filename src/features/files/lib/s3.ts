@@ -16,7 +16,7 @@ import {
   type Part,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { PROCESS_BYTES } from "@/lib/files/shared";
+import { PROCESS_BYTES } from "@/features/files/lib/shared";
 
 function bucket() {
   const name = process.env.FILES_S3_BUCKET;

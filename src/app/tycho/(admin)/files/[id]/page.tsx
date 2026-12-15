@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ActionButton } from "@/components/admin/action-button";
-import { ClickToPreview } from "@/components/files/click-to-preview";
-import { ThumbnailButton } from "@/components/files/thumbnail-button";
-import { TagField } from "@/components/files/tag-field";
+import { ActionButton } from "@/components/primitives/action-button";
+import { ClickToPreview } from "@/features/files";
+import { ThumbnailButton } from "@/features/files";
+import { TagField } from "@/features/files";
 import { requireAdmin } from "@/lib/auth";
-import { showHidden } from "@/lib/files/hidden";
-import { presignView } from "@/lib/files/s3";
-import { COVER_FROM_ZIP, formatBytes, hasThumbnail, isImage, originalKey, thumbKey, typeOfMime, type Collection, type FileRow } from "@/lib/files/shared";
+import { showHidden } from "@/features/files";
+import { presignView } from "@/features/files";
+import { COVER_FROM_ZIP, formatBytes, hasThumbnail, isImage, originalKey, thumbKey, typeOfMime, type Collection, type FileRow } from "@/features/files";
 import { formatDate } from "@/lib/format";
-import { addToCollection, removeFromCollection, saveFile, setTrashed } from "../actions";
+import { addToCollection, removeFromCollection, saveFile, setTrashed } from "@/features/files";
 
 export const metadata: Metadata = { title: "File" };
 

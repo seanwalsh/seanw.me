@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FileList } from "@/components/files/file-list";
+import { FileList } from "@/features/files";
 import { requireAdmin } from "@/lib/auth";
-import { HiddenToggle } from "@/components/files/hidden-toggle";
-import { showHidden } from "@/lib/files/hidden";
-import { toListItems } from "@/lib/files/list";
-import type { FileRow } from "@/lib/files/shared";
+import { HiddenToggle } from "@/features/files";
+import { showHidden } from "@/features/files";
+import { toListItems } from "@/features/files";
+import type { FileRow } from "@/features/files";
 import { formatNumber } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Trash" };
