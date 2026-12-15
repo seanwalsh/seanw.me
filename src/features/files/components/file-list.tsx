@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { addTags, addToCollection, removeFromCollection, setHidden, setTrashed } from "@/app/tycho/(admin)/files/actions";
-import type { Collection } from "@/lib/files/shared";
+import { addTags, addToCollection, removeFromCollection, setHidden, setTrashed } from "@/features/files/lib/actions";
+import type { Collection } from "@/features/files/lib/shared";
 
 export type ListItem = {
   id: string;

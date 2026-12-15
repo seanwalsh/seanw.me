@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { shortUrl } from "@/lib/format";
-import { toCsv } from "@/lib/csv";
+import { toCsv } from "@/features/links";
 
 export const dynamic = "force-dynamic";
 

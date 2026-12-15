@@ -1,6 +1,6 @@
 import "server-only";
 import { adminClient } from "@/lib/supabase/admin";
-import type { FileRow } from "@/lib/files/shared";
+import type { FileRow } from "@/features/files";
 
 export const PAGE_SIZE = 100;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;

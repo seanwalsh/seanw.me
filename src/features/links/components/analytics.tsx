@@ -1,6 +1,6 @@
-import type { Stats } from "@/lib/types";
-import { Breakdown } from "./breakdown";
-import { ClicksChart } from "./clicks-chart";
+import type { Stats } from "@/features/links/types/index";
+import { Breakdown } from "@/features/links/components/breakdown";
+import { ClicksChart } from "@/features/links/components/clicks-chart";
 
 /** Chart plus the Bitly-style breakdown grid. */
 export function Analytics({ stats }: { stats: Stats }) {

@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createExtractorFromFile } from "node-unrar-js";
 import type yauzl from "yauzl";
-import { downloadToFile } from "@/lib/files/s3";
-import { coverThumbnails } from "@/lib/files/thumbs";
-import { openZip, type OpenZip, type ZipSource } from "@/lib/files/zip";
+import { downloadToFile } from "@/features/files/lib/s3";
+import { coverThumbnails } from "@/features/files/lib/thumbs";
+import { openZip, type OpenZip, type ZipSource } from "@/features/files/lib/zip";
 
 const MAX_IMAGE_BYTES = 40 * 1024 * 1024;
 const MAX_XML_BYTES = 2 * 1024 * 1024;

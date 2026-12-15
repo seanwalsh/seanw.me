@@ -1,7 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
-import { setShowHidden } from "@/app/tycho/(admin)/files/actions";
+import { setShowHidden } from "@/features/files/lib/actions";
 
 /** The one setting that shows or hides hidden files everywhere in Files. */
 export function HiddenToggle({ shown }: { shown: boolean }) {

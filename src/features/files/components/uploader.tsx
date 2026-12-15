@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { TagInput } from "@/components/files/tag-input";
-import { cancelUpload, finalizeUpload, getPartUrl, prepareUpload } from "@/app/tycho/(admin)/files/actions";
-import { ACCEPT, formatBytes, titleFromFilename, uploadProblem, type Collection } from "@/lib/files/shared";
-import { sha256, uploadParts } from "@/lib/files/upload";
+import { TagInput } from "@/features/files/components/tag-input";
+import { cancelUpload, finalizeUpload, getPartUrl, prepareUpload } from "@/features/files/lib/actions";
+import { ACCEPT, formatBytes, titleFromFilename, uploadProblem, type Collection } from "@/features/files/lib/shared";
+import { sha256, uploadParts } from "@/features/files/lib/upload";
 
 type Status = "ready" | "uploading" | "done" | "duplicate" | "error" | "stopped";
 // `retryable` marks a failure that clicking Upload again can fix. Rejected files (wrong type, too big) can't be.

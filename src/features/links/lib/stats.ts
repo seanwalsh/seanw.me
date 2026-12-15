@@ -1,7 +1,7 @@
 import "server-only";
 import { APP_TIMEZONE } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
-import type { Stats } from "@/lib/types";
+import type { Stats } from "@/features/links/types/index";
 
 export const RANGES = {
   "7d": { label: "7 days", days: 7 },

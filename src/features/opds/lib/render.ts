@@ -1,6 +1,6 @@
 import { SITE_URL } from "@/lib/env";
-import { hasThumbnail, typeOfMime, type FileRow } from "@/lib/files/shared";
-import type { Feed, FeedPage } from "@/lib/opds/feed";
+import { hasThumbnail, typeOfMime, type FileRow } from "@/features/files";
+import type { Feed, FeedPage } from "@/features/opds/lib/feed";
 
 const base = (token: string) => `${SITE_URL}/feeds/opds/${token}`;
 const asset = (token: string, file: FileRow, name: "download" | "cover" | "thumbnail") =>

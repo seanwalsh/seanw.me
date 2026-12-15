@@ -1,6 +1,6 @@
 import { PassThrough } from "node:stream";
 import yauzl from "yauzl";
-import { getRange } from "@/lib/files/s3";
+import { getRange } from "@/features/files/lib/s3";
 
 /** Where a zip's bytes come from: memory for small files, S3 range requests for big ones. */
 export type ZipSource = { size: number; read: (start: number, endInclusive: number) => Promise<Buffer> };

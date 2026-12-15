@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { adminClient } from "@/lib/supabase/admin";
-import { clickInfo } from "@/lib/click";
-import { SLUG_PATTERN } from "@/lib/slug";
+import { clickInfo } from "@/features/links";
+import { SLUG_PATTERN } from "@/features/links";
 
 export const dynamic = "force-dynamic";
 

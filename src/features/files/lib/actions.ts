@@ -4,10 +4,10 @@ import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { requireAdmin } from "@/lib/auth";
-import { SHOW_HIDDEN_COOKIE } from "@/lib/files/hidden";
-import { processImage, type ProcessedImage } from "@/lib/files/image";
-import { processComic, processEpub } from "@/lib/files/archive";
-import { processPdf } from "@/lib/files/pdf";
+import { SHOW_HIDDEN_COOKIE } from "@/features/files/lib/hidden";
+import { processImage, type ProcessedImage } from "@/features/files/lib/image";
+import { processComic, processEpub } from "@/features/files/lib/archive";
+import { processPdf } from "@/features/files/lib/pdf";
 import {
   abortMultipart,
   completeMultipart,
@@ -19,7 +19,7 @@ import {
   presignView,
   putObject,
   startMultipart,
-} from "@/lib/files/s3";
+} from "@/features/files/lib/s3";
 import {
   COVER_FROM_ZIP,
   HASH_PATTERN,
@@ -29,8 +29,8 @@ import {
   titleFromFilename,
   typeOfName,
   uploadProblem,
-} from "@/lib/files/shared";
-import { bufferSource, s3Source, type ZipSource } from "@/lib/files/zip";
+} from "@/features/files/lib/shared";
+import { bufferSource, s3Source, type ZipSource } from "@/features/files/lib/zip";
 import { parseTags } from "@/lib/tags";
 
 type Supabase = Awaited<ReturnType<typeof requireAdmin>>["supabase"];

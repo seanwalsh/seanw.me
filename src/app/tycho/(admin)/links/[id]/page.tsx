@@ -1,18 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { deleteLink, resetClicks, setArchived } from "@/app/tycho/actions";
-import { ActionButton } from "@/components/admin/action-button";
-import { Analytics } from "@/components/admin/analytics";
-import { ConfirmAction } from "@/components/admin/confirm-action";
-import { CopyButton } from "@/components/admin/copy-button";
-import { QrPanel } from "@/components/admin/qr-panel";
-import { RangePicker } from "@/components/admin/range-picker";
-import { Stat } from "@/components/admin/stat";
+import { deleteLink, resetClicks, setArchived } from "@/features/links";
+import { ActionButton } from "@/components/primitives/action-button";
+import { Analytics } from "@/features/links";
+import { ConfirmAction } from "@/components/primitives/confirm-action";
+import { CopyButton } from "@/components/primitives/copy-button";
+import { QrPanel } from "@/features/links";
+import { RangePicker } from "@/features/links";
+import { Stat } from "@/features/links";
 import { requireAdmin } from "@/lib/auth";
 import { formatDate, formatNumber, shortDisplay, shortUrl } from "@/lib/format";
-import { getStats, parseRange, RANGES } from "@/lib/stats";
-import type { Link as LinkRow } from "@/lib/types";
+import { getStats, parseRange, RANGES } from "@/features/links";
+import type { Link as LinkRow } from "@/features/links";
 
 export const metadata: Metadata = { title: "Link" };
 

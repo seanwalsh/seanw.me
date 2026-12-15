@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CopyButton } from "@/components/admin/copy-button";
+import { CopyButton } from "@/components/primitives/copy-button";
 import { requireAdmin } from "@/lib/auth";
 import { formatDate, formatNumber, shortDisplay, shortUrl } from "@/lib/format";
-import { hostOf } from "@/lib/url";
-import type { Link as LinkRow } from "@/lib/types";
+import { hostOf } from "@/features/links";
+import type { Link as LinkRow } from "@/features/links";
 
 export const metadata: Metadata = { title: "Links" };
 

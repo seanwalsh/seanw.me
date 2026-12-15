@@ -1,4 +1,4 @@
-import { SpaceScene } from "@/components/space-scene";
+import { SpaceScene } from "@/components/composites/space-scene";
 
 export default function Home() {
   return (

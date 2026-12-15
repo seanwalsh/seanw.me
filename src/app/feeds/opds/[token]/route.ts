@@ -1,6 +1,6 @@
-import { loadFeed, loadFiles } from "@/lib/opds/feed";
-import { atomFeed, jsonFeed, OPDS_JSON } from "@/lib/opds/render";
-import { opdsNotFound, QUIET } from "@/lib/opds/response";
+import { loadFeed, loadFiles } from "@/features/opds";
+import { atomFeed, jsonFeed, OPDS_JSON } from "@/features/opds";
+import { opdsNotFound, QUIET } from "@/features/opds";
 
 export const dynamic = "force-dynamic";
 

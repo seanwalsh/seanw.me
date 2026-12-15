@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { bulkCreate, type BulkState } from "@/app/tycho/actions";
-import { CopyButton } from "./copy-button";
+import { bulkCreate, type BulkState } from "@/features/links/lib/actions";
+import { CopyButton } from "@/components/primitives/copy-button";
 
 export function BulkForm({ host }: { host: string }) {
   const [state, action, pending] = useActionState<BulkState, FormData>(bulkCreate, {});

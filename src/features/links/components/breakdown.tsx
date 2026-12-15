@@ -1,4 +1,4 @@
-import type { Breakdown as BreakdownData } from "@/lib/types";
+import type { Breakdown as BreakdownData } from "@/features/links/types/index";
 import { formatNumber } from "@/lib/format";
 
 const FLAG_BASE = 0x1f1e6 - 65;

@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { adminClient } from "@/lib/supabase/admin";
-import { clickInfo } from "@/lib/click";
+import { clickInfo } from "@/features/links";
 import { SITE_URL } from "@/lib/env";
 
 export type UnlockState = { error?: string };

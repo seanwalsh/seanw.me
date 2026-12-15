@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { adminClient } from "@/lib/supabase/admin";
 import { formatDate, formatNumber, shortDisplay, shortUrl } from "@/lib/format";
-import { SLUG_PATTERN } from "@/lib/slug";
+import { SLUG_PATTERN } from "@/features/links";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Link info · seanw.me" };

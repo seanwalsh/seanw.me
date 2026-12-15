@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useActionState, useMemo, useState } from "react";
-import { saveLink, type SaveState } from "@/app/tycho/actions";
-import type { Link as LinkRow } from "@/lib/types";
+import { saveLink, type SaveState } from "@/features/links/lib/actions";
+import type { Link as LinkRow } from "@/features/links/types/index";
 
 const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"] as const;
 type UtmKey = (typeof UTM_KEYS)[number];
