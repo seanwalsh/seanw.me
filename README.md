@@ -59,7 +59,9 @@ Supabase pauses free projects after 7 days without activity. `.github/workflows/
 
 In the GitHub repo, go to **Settings → Secrets and variables → Actions** and add a `CRON_SECRET` secret with the same value as in Amplify. You can run it on demand from the **Actions** tab ("Run workflow").
 
-> GitHub disables scheduled workflows in **public** repos after 60 days with no commits. If this repo is public, re-enable the workflow when GitHub emails you, or move the ping to AWS (EventBridge Scheduler with an API destination).
+> GitHub disables scheduled workflows in **public** repos after 60 days with no commits. If this repo is public, re-enable the workflow when GitHub emails you, or move the ping to AWS (an EventBridge rule with an API destination).
+
+See [doc/heartbeat.md](doc/heartbeat.md) for setup, testing and troubleshooting.
 
 ## Files
 
