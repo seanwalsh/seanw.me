@@ -83,6 +83,16 @@ Setup:
 
 If you create the bucket yourself, skip step 2. It needs public access blocked, a CORS rule allowing `PUT` with `content-type` from the site and `http://localhost:3000`, and credentials allowed to get, put and delete under `files/*`.
 
+## Bookmarks
+
+`seanw.me/tycho` is the bookmarks home: favorites pinned at the top, then groups you can create, rename, reorder (drag, or the arrow buttons) and fill by dragging bookmarks between them. Each bookmark can be edited inline, starred, searched and filtered by tag, and given a short link.
+
+Save from Chrome with the extension in [`extension/`](extension/README.md). It posts to `/api/bookmarks`, which is outside the `/tycho` login and checks `Authorization: Bearer <BOOKMARKS_TOKEN>` instead (no token or a wrong one gets 401). Saving a URL that's already bookmarked updates it.
+
+Setup: run [`supabase/migrations/20261212000000_bookmarks.sql`](supabase/migrations/20261212000000_bookmarks.sql), then set `BOOKMARKS_TOKEN` (`openssl rand -hex 32`) in Amplify and `.env.local`.
+
+Link analytics (clicks, QR scans, chart, breakdowns, top links) now sit at the top of `/tycho/links`.
+
 ## Analytics notes
 
 - **Location**: country, region and city come from CloudFront viewer headers on Amplify. Vercel and Cloudflare headers also work. If a host doesn't send them, location shows as "Unknown".
@@ -105,6 +115,8 @@ src/features/<name>/           one self-contained slice per capability, public s
   files/                       library: upload, S3, thumbnails, covers, tags, collections, hidden
   opds/                        OPDS 1.2 / 2.0 feeds (imports the files barrel)
   links/                       short links, click logging, analytics, CSV, QR
+  bookmarks/                   bookmarks, groups, the /api/bookmarks endpoint for the extension
+extension/                     private Chrome extension (Manifest V3), loaded unpacked
 src/components/                shared UI only: primitives/, composites/, templates/ (layout shells)
 src/lib/                       shared: auth, env, format, tags, supabase clients
 src/middleware.ts              Supabase session refresh and auth gate for /tycho

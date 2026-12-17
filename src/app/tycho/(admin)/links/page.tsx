@@ -3,7 +3,7 @@ import Link from "next/link";
 import { CopyButton } from "@/components/primitives/copy-button";
 import { requireAdmin } from "@/lib/auth";
 import { formatDate, formatNumber, shortDisplay, shortUrl } from "@/lib/format";
-import { hostOf } from "@/features/links";
+import { hostOf, LinksOverview, parseRange } from "@/features/links";
 import type { Link as LinkRow } from "@/features/links";
 
 export const metadata: Metadata = { title: "Links" };
@@ -16,7 +16,7 @@ const SORTS = {
 } as const;
 type SortKey = keyof typeof SORTS;
 
-type Search = { q?: string; tag?: string; archived?: string; sort?: string; page?: string; deleted?: string };
+type Search = { q?: string; tag?: string; archived?: string; sort?: string; page?: string; deleted?: string; range?: string };
 
 function hrefWith(sp: Search, patch: Partial<Search>) {
   const next = new URLSearchParams();
@@ -33,6 +33,7 @@ export default async function Links({ searchParams }: { searchParams: Promise<Se
   const page = Math.max(1, Number(sp.page) || 1);
   const showArchived = sp.archived === "1";
   const q = sp.q?.trim() ?? "";
+  const range = parseRange(sp.range);
 
   let query = supabase
     .from("links")
@@ -72,6 +73,8 @@ export default async function Links({ searchParams }: { searchParams: Promise<Se
         </div>
       </div>
 
+      <LinksOverview range={range} basePath="/tycho/links" params={sp} />
+
       <search>
         <form className="flex flex-wrap items-end gap-3" action="/tycho/links">
           <div className="min-w-56 flex-1">
@@ -106,6 +109,7 @@ export default async function Links({ searchParams }: { searchParams: Promise<Se
             </select>
           </div>
           {showArchived && <input type="hidden" name="archived" value="1" />}
+          {sp.range && <input type="hidden" name="range" value={range} />}
           <button type="submit" className="btn-secondary">
             Search
           </button>

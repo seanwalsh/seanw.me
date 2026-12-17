@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Save to seanw.me</title><link rel="stylesheet" href="style.css"></head>
+<body>
+  <h1>Save to seanw.me</h1>
+  <form id="form">
+    <label>Address <input id="url" type="url" required></label>
+    <label>Title <input id="title" type="text"></label>
+    <label>Note <textarea id="note" rows="2"></textarea></label>
+    <label>Tags (comma separated) <input id="tags" type="text"></label>
+    <label class="check"><input id="favorite" type="checkbox"> Favorite</label>
+    <label class="check"><input id="shortLink" type="checkbox"> Also create a short link</label>
+    <div class="row"><button id="save" class="primary" type="submit">Save</button><a id="options" href="#">Options</a></div>
+  </form>
+  <div id="status" class="status" role="status" hidden></div>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
