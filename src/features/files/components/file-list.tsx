@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { addTags, addToCollection, removeFromCollection, setHidden, setTrashed } from "@/features/files/lib/actions";
+import { TagInput } from "@/features/files/components/tag-input";
 import type { Collection } from "@/features/files/lib/shared";
+
+/** Tags shown on a row before the rest fold into "+N". */
+const ROW_TAGS = 3;
 
 export type ListItem = {
   id: string;
@@ -22,16 +26,18 @@ export function FileList({
   items,
   collections,
   collectionId,
+  allTags = [],
   trash = false,
 }: {
   items: ListItem[];
   collections: Collection[];
   collectionId?: string;
+  allTags?: string[];
   trash?: boolean;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [undo, setUndo] = useState<string[]>([]);
-  const [tags, setTags] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
   const [pending, start] = useTransition();
 
@@ -97,13 +103,18 @@ export function FileList({
                 onSubmit={(e) => {
                   e.preventDefault();
                   run(async () => {
-                    await addTags(ids, tags);
-                    setTags("");
+                    await addTags(ids, tags.join(","));
+                    setTags([]);
                   });
                 }}
               >
-                <input aria-label="Tags to add" placeholder="tag, tag" className="input w-40" value={tags} onChange={(e) => setTags(e.target.value)} />
-                <button type="submit" className="btn-secondary" disabled={pending || !tags.trim()}>
+                <label htmlFor="bulk-tags" className="sr-only">
+                  Tags to add
+                </label>
+                <div className="w-56">
+                  <TagInput id="bulk-tags" value={tags} onChange={setTags} suggestions={allTags} disabled={pending} />
+                </div>
+                <button type="submit" className="btn-secondary" disabled={pending || !tags.length}>
                   Add tags
                 </button>
               </form>
@@ -173,11 +184,17 @@ export function FileList({
                 <span>{f.size}</span>
                 {f.dimensions && <span>{f.dimensions}</span>}
                 <span>{f.added}</span>
-                {f.tags.map((t) => (
+                {f.tags.slice(0, ROW_TAGS).map((t) => (
                   <Link key={t.name} href={t.href} className="hover:text-fg">
                     #{t.name}
                   </Link>
                 ))}
+                {f.tags.length > ROW_TAGS && (
+                  <Link href={`/tycho/files/${f.id}`} title={f.tags.slice(ROW_TAGS).map((t) => `#${t.name}`).join(" ")} className="hover:text-fg">
+                    +{f.tags.length - ROW_TAGS} more
+                    <span className="sr-only"> tags on {f.title}</span>
+                  </Link>
+                )}
               </p>
             </div>
             <button type="button" className="btn-ghost" disabled={pending} onClick={() => (trash ? restore([f.id]) : trashFiles([f.id]))}>
