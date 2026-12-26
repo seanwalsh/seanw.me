@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { addTags, addToCollection, removeFromCollection, setHidden, setTrashed } from "@/features/files/lib/actions";
 import { TagInput } from "@/features/files/components/tag-input";
-import type { Collection } from "@/features/files/lib/shared";
+import type { Collection, FilesView } from "@/features/files/lib/shared";
 
 /** Tags shown on a row before the rest fold into "+N". */
 const ROW_TAGS = 3;
@@ -27,12 +27,14 @@ export function FileList({
   collections,
   collectionId,
   allTags = [],
+  view = "list",
   trash = false,
 }: {
   items: ListItem[];
   collections: Collection[];
   collectionId?: string;
   allTags?: string[];
+  view?: FilesView;
   trash?: boolean;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
@@ -44,6 +46,9 @@ export function FileList({
   // Ignore selections for rows that have since left the list.
   const ids = selected.filter((id) => items.some((i) => i.id === id));
   const all = items.length > 0 && ids.length === items.length;
+  const some = ids.length > 0 && !all;
+  const toggleAll = () => setSelected(all ? [] : items.map((i) => i.id));
+  const toggle = (id: string) => setSelected(ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]);
 
   const run = (action: () => Promise<void>) =>
     start(async () => {
@@ -69,6 +74,8 @@ export function FileList({
       setSelected([]);
     });
 
+  if (items.length === 0 && undo.length === 0) return null;
+
   return (
     <div className="space-y-3">
       {failed && (
@@ -85,18 +92,133 @@ export function FileList({
         </div>
       )}
 
-      {items.length > 0 && (
-        <div className="flex min-h-10 flex-wrap items-center gap-3 text-sm">
-          <label className="flex items-center gap-2 px-3">
-            <input type="checkbox" checked={all} onChange={() => setSelected(all ? [] : items.map((i) => i.id))} />
-            {ids.length ? `${ids.length} selected` : "Select all"}
+      {view === "grid" ? (
+        <>
+          <label className="flex w-fit items-center gap-2 text-sm text-muted">
+            <SelectBox checked={all} mixed={some} onChange={toggleAll} label="Select all files on this page" />
+            Select all
           </label>
-          {ids.length > 0 && trash && (
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            {items.map((f) => (
+              <GridCard key={f.id} f={f} checked={ids.includes(f.id)} onToggle={() => toggle(f.id)} />
+            ))}
+          </ul>
+        </>
+      ) : (
+        <div className="card overflow-hidden">
+          <table className="w-full text-sm">
+            <thead className="border-b border-border bg-subtle/50 text-left text-xs text-muted">
+              <tr>
+                <th scope="col" className="w-10 py-2 pl-4">
+                  <SelectBox checked={all} mixed={some} onChange={toggleAll} label="Select all files on this page" />
+                </th>
+                <th scope="col" className="py-2 pr-3 font-medium">
+                  Name
+                </th>
+                <th scope="col" className="hidden w-28 py-2 pr-3 font-medium md:table-cell">
+                  Type
+                </th>
+                <th scope="col" className="hidden w-24 py-2 pr-3 text-right font-medium sm:table-cell">
+                  Size
+                </th>
+                <th scope="col" className="hidden w-32 py-2 pr-3 font-medium lg:table-cell">
+                  Added
+                </th>
+                {trash && (
+                  <th scope="col" className="w-20 py-2 pr-4">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                )}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {items.map((f) => {
+                const checked = ids.includes(f.id);
+                return (
+                  <tr key={f.id} className={checked ? "bg-accent/5" : "hover:bg-subtle/40"}>
+                    <td className="py-2.5 pl-4 align-middle">
+                      <SelectBox checked={checked} onChange={() => toggle(f.id)} label={`Select ${f.title}`} />
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <Link href={`/tycho/files/${f.id}`} tabIndex={-1} aria-hidden className="shrink-0">
+                          <Thumb f={f} className="size-11 rounded-md" />
+                        </Link>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <Link href={`/tycho/files/${f.id}`} className="truncate font-medium hover:underline">
+                              {f.title}
+                            </Link>
+                            {f.hidden && <HiddenBadge />}
+                          </div>
+                          <p className="truncate text-xs text-muted">
+                            {f.originalFilename}
+                            {/* Columns that drop off on narrow screens fold into this line. */}
+                            <span className="sm:hidden"> · {f.size}</span>
+                          </p>
+                          {f.tags.length > 0 && (
+                            <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted">
+                              {f.tags.slice(0, ROW_TAGS).map((t) => (
+                                <Link key={t.name} href={t.href} className="hover:text-fg">
+                                  #{t.name}
+                                </Link>
+                              ))}
+                              {f.tags.length > ROW_TAGS && (
+                                <Link
+                                  href={`/tycho/files/${f.id}`}
+                                  title={f.tags.slice(ROW_TAGS).map((t) => `#${t.name}`).join(" ")}
+                                  className="hover:text-fg"
+                                >
+                                  +{f.tags.length - ROW_TAGS} more
+                                  <span className="sr-only"> tags on {f.title}</span>
+                                </Link>
+                              )}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="hidden py-2.5 pr-3 text-muted md:table-cell">
+                      {f.type}
+                      {f.dimensions && <span className="block text-xs">{f.dimensions}</span>}
+                    </td>
+                    <td className="hidden py-2.5 pr-3 text-right whitespace-nowrap text-muted tabular-nums sm:table-cell">{f.size}</td>
+                    <td className="hidden py-2.5 pr-3 whitespace-nowrap text-muted lg:table-cell">{f.added}</td>
+                    {/* Trashing goes through the selection bar; only the trash keeps a per-row action. */}
+                    {trash && (
+                      <td className="py-2.5 pr-4 text-right">
+                        <button type="button" className="btn-ghost px-2.5 py-1.5" disabled={pending} onClick={() => restore([f.id])}>
+                          Restore
+                          <span className="sr-only"> {f.title}</span>
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {ids.length > 0 && (
+        <div
+          role="region"
+          aria-label="Selected files"
+          className="card sticky bottom-4 z-10 flex flex-wrap items-center gap-2 px-3 py-2 text-sm shadow-lg"
+        >
+          <span className="px-1 font-medium">
+            {ids.length} selected
+          </span>
+          <button type="button" className="btn-ghost px-2.5 py-1.5" onClick={() => setSelected([])}>
+            Clear
+          </button>
+          <span aria-hidden className="mx-1 h-6 w-px bg-border" />
+          {trash ? (
             <button type="button" className="btn-secondary" disabled={pending} onClick={() => restore(ids)}>
               Restore
             </button>
-          )}
-          {ids.length > 0 && !trash && (
+          ) : (
             <>
               <form
                 className="flex gap-2"
@@ -111,7 +233,7 @@ export function FileList({
                 <label htmlFor="bulk-tags" className="sr-only">
                   Tags to add
                 </label>
-                <div className="w-56">
+                <div className="w-48">
                   <TagInput id="bulk-tags" value={tags} onChange={setTags} suggestions={allTags} disabled={pending} />
                 </div>
                 <button type="submit" className="btn-secondary" disabled={pending || !tags.length}>
@@ -148,62 +270,72 @@ export function FileList({
               <button type="button" className="btn-secondary" disabled={pending} onClick={() => run(async () => { await setHidden(ids, false); setSelected([]); })}>
                 Unhide
               </button>
-              <button type="button" className="btn-danger" disabled={pending} onClick={() => trashFiles(ids)}>
+              <button type="button" className="btn-danger ml-auto" disabled={pending} onClick={() => trashFiles(ids)}>
                 Move to trash
               </button>
             </>
           )}
         </div>
       )}
-
-      <ul className="space-y-2">
-        {items.map((f) => (
-          <li key={f.id} className="card flex items-center gap-3 p-3">
-            <input
-              type="checkbox"
-              aria-label={`Select ${f.title}`}
-              checked={ids.includes(f.id)}
-              onChange={() => setSelected(ids.includes(f.id) ? ids.filter((i) => i !== f.id) : [...ids, f.id])}
-            />
-            <Link href={`/tycho/files/${f.id}`} tabIndex={-1} aria-hidden>
-              {f.thumbUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element -- presigned S3 URL, already a thumbnail
-                <img src={f.thumbUrl} alt="" width={56} height={56} loading="lazy" className="size-14 rounded-md bg-subtle object-cover" />
-              ) : (
-                <span className="flex size-14 items-center justify-center rounded-md bg-subtle text-xs font-semibold text-muted">{f.type}</span>
-              )}
-            </Link>
-            <div className="min-w-0 flex-1">
-              <Link href={`/tycho/files/${f.id}`} className="block truncate font-medium hover:underline">
-                {f.title}
-              </Link>
-              <p className="truncate text-xs text-muted">{f.originalFilename}</p>
-              <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted">
-                {f.hidden && <span className="font-medium text-fg">Hidden</span>}
-                <span>{f.type}</span>
-                <span>{f.size}</span>
-                {f.dimensions && <span>{f.dimensions}</span>}
-                <span>{f.added}</span>
-                {f.tags.slice(0, ROW_TAGS).map((t) => (
-                  <Link key={t.name} href={t.href} className="hover:text-fg">
-                    #{t.name}
-                  </Link>
-                ))}
-                {f.tags.length > ROW_TAGS && (
-                  <Link href={`/tycho/files/${f.id}`} title={f.tags.slice(ROW_TAGS).map((t) => `#${t.name}`).join(" ")} className="hover:text-fg">
-                    +{f.tags.length - ROW_TAGS} more
-                    <span className="sr-only"> tags on {f.title}</span>
-                  </Link>
-                )}
-              </p>
-            </div>
-            <button type="button" className="btn-ghost" disabled={pending} onClick={() => (trash ? restore([f.id]) : trashFiles([f.id]))}>
-              {trash ? "Restore" : "Trash"}
-              <span className="sr-only"> {f.title}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
     </div>
+  );
+}
+
+function SelectBox({ checked, mixed = false, onChange, label }: { checked: boolean; mixed?: boolean; onChange: () => void; label: string }) {
+  return (
+    <input
+      type="checkbox"
+      aria-label={label}
+      className="size-4 cursor-pointer accent-[var(--accent)]"
+      checked={checked}
+      ref={(el) => {
+        if (el) el.indeterminate = mixed;
+      }}
+      onChange={onChange}
+    />
+  );
+}
+
+function HiddenBadge() {
+  return <span className="shrink-0 rounded border border-border px-1.5 text-[11px] font-medium text-muted">Hidden</span>;
+}
+
+/** The thumbnail, or the type label on a tile when there is none. */
+function Thumb({ f, className, fit = "cover" }: { f: ListItem; className: string; fit?: "cover" | "contain" }) {
+  return f.thumbUrl ? (
+    // eslint-disable-next-line @next/next/no-img-element -- presigned S3 URL, already a thumbnail
+    <img src={f.thumbUrl} alt="" loading="lazy" className={`bg-subtle ${fit === "contain" ? "object-contain" : "object-cover"} ${className}`} />
+  ) : (
+    <span className={`flex items-center justify-center bg-subtle text-xs font-semibold text-muted ${className}`}>{f.type}</span>
+  );
+}
+
+function GridCard({ f, checked, onToggle }: { f: ListItem; checked: boolean; onToggle: () => void }) {
+  return (
+    <li className="group relative min-w-0">
+      <Link
+        href={`/tycho/files/${f.id}`}
+        tabIndex={-1}
+        aria-hidden
+        className={`block overflow-hidden rounded-lg border bg-subtle transition ${
+          checked ? "border-accent ring-2 ring-accent" : "border-border group-hover:border-muted/60"
+        }`}
+      >
+        <Thumb f={f} fit="contain" className="aspect-square w-full" />
+      </Link>
+      {/* Always visible, not only on hover: the checkbox is how bulk actions start. */}
+      <span className="absolute top-2 left-2 flex size-7 items-center justify-center rounded-md bg-card/90 shadow-sm">
+        <SelectBox checked={checked} onChange={onToggle} label={`Select ${f.title}`} />
+      </span>
+      {f.hidden && (
+        <span className="absolute top-2 right-2 rounded-md bg-card/90 px-1.5 py-0.5 text-[11px] font-medium text-muted shadow-sm">Hidden</span>
+      )}
+      <Link href={`/tycho/files/${f.id}`} className="mt-2 block truncate text-sm font-medium hover:underline">
+        {f.title}
+      </Link>
+      <p className="truncate text-xs text-muted">
+        {f.type} · {f.size}
+      </p>
+    </li>
   );
 }

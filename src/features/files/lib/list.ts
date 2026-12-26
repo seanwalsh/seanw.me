@@ -4,7 +4,8 @@ import { presignView } from "@/features/files/lib/s3";
 import { formatBytes, hasThumbnail, thumbKey, typeOfMime, type FileRow } from "@/features/files/lib/shared";
 import { formatDate } from "@/lib/format";
 
-export function toListItems(rows: FileRow[], tagHref: (tag: string) => string): Promise<ListItem[]> {
+/** `thumb` picks the 160 px square (list) or the up-to-800 px cover (grid). */
+export function toListItems(rows: FileRow[], tagHref: (tag: string) => string, thumb: "sm" | "md" = "sm"): Promise<ListItem[]> {
   return Promise.all(
     rows.map(async (f) => ({
       id: f.id,
@@ -16,7 +17,7 @@ export function toListItems(rows: FileRow[], tagHref: (tag: string) => string): 
       added: formatDate(f.created_at),
       tags: f.tags.map((name) => ({ name, href: tagHref(name) })),
       hidden: f.hidden,
-      thumbUrl: hasThumbnail(f) ? await presignView(thumbKey(f.hash, "sm")) : null,
+      thumbUrl: hasThumbnail(f) ? await presignView(thumbKey(f.hash, thumb)) : null,
     })),
   );
 }

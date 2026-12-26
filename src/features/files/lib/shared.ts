@@ -143,3 +143,5 @@ export function safeName(filename: string): string {
 
 export const originalKey = (hash: string, filename: string) => `files/${hash}/original/${safeName(filename)}`;
 export const thumbKey = (hash: string, size: "sm" | "md") => `files/${hash}/thumb-${size}.webp`;
+
+export type FilesView = "list" | "grid";

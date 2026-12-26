@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { requireAdmin } from "@/lib/auth";
 import { SHOW_HIDDEN_COOKIE } from "@/features/files/lib/hidden";
+import { FILES_VIEW_COOKIE } from "@/features/files/lib/view";
 import { processImage, type ProcessedImage } from "@/features/files/lib/image";
 import { processComic, processEpub } from "@/features/files/lib/archive";
 import { processPdf } from "@/features/files/lib/pdf";
@@ -29,6 +30,7 @@ import {
   titleFromFilename,
   typeOfName,
   uploadProblem,
+  type FilesView,
 } from "@/features/files/lib/shared";
 import { bufferSource, s3Source, type ZipSource } from "@/features/files/lib/zip";
 import { parseTags } from "@/lib/tags";
@@ -271,6 +273,19 @@ export async function setHidden(ids: string[], hidden: boolean) {
 export async function setShowHidden(show: boolean) {
   await requireAdmin();
   (await cookies()).set(SHOW_HIDDEN_COOKIE, show ? "1" : "0", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/tycho",
+    maxAge: 60 * 60 * 24 * 365,
+  });
+  refresh();
+}
+
+/** List or grid for the files page. Kept in a cookie, so it is per browser. */
+export async function setFilesView(view: FilesView) {
+  await requireAdmin();
+  (await cookies()).set(FILES_VIEW_COOKIE, view === "grid" ? "grid" : "list", {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
