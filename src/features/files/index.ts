@@ -4,6 +4,7 @@ export { FeedLink } from "./components/feed-link";
 export { FileList } from "./components/file-list";
 export { HiddenToggle } from "./components/hidden-toggle";
 export { TagField } from "./components/tag-field";
+export { TagFilter } from "./components/tag-filter";
 export { ThumbnailButton } from "./components/thumbnail-button";
 export { Uploader } from "./components/uploader";
 export { addToCollection, createCollection, createFeed, deleteCollection, regenerateFeedLink, removeFromCollection, saveFile, setTrashed } from "./lib/actions";

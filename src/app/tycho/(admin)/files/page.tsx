@@ -4,6 +4,7 @@ import { FileList } from "@/features/files";
 import { Uploader } from "@/features/files";
 import { requireAdmin } from "@/lib/auth";
 import { HiddenToggle } from "@/features/files";
+import { TagFilter } from "@/features/files";
 import { showHidden } from "@/features/files";
 import { toListItems } from "@/features/files";
 import { CATEGORIES, TYPES, type Collection, type FileRow } from "@/features/files";
@@ -99,7 +100,8 @@ export default async function Files({ searchParams }: { searchParams: Promise<Se
 
       <Uploader key={sp.collection ?? ""} collections={collections} collectionId={current?.id} allTags={allTags} />
 
-      <form key={hrefWith(sp, {})} className="flex flex-wrap items-end gap-3" action="/tycho/files">
+      {/* Keyed on everything but tags, so picking tags doesn't remount (and close) the tag filter. */}
+      <form key={hrefWith(sp, { tags: undefined })} className="flex flex-wrap items-end gap-3" action="/tycho/files">
         <div className="min-w-56 flex-1">
           <label htmlFor="q" className="label">
             Search
@@ -149,6 +151,7 @@ export default async function Files({ searchParams }: { searchParams: Promise<Se
             ))}
           </select>
         </div>
+        {allTags.length > 0 && <TagFilter tags={allTags} active={activeTags} />}
         {sp.tags && <input type="hidden" name="tags" value={sp.tags} />}
         <button type="submit" className="btn-secondary">
           Apply
@@ -160,24 +163,31 @@ export default async function Files({ searchParams }: { searchParams: Promise<Se
         )}
       </form>
 
-      {allTags.length > 0 && (
-        <ul aria-label="Filter by tag" className="flex flex-wrap gap-2 text-xs">
-          {allTags.map((t) => {
-            const on = activeTags.includes(t);
-            const next = on ? activeTags.filter((a) => a !== t) : [...activeTags, t];
-            return (
+      {activeTags.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-muted">Tagged</span>
+          <ul aria-label="Active tag filters" className="flex flex-wrap gap-2">
+            {activeTags.map((t) => (
               <li key={t}>
                 <Link
-                  href={hrefWith(sp, { tags: next.join(",") || undefined })}
-                  aria-current={on ? "true" : undefined}
-                  className={`block rounded-full border px-2.5 py-1 ${on ? "border-accent bg-accent text-accent-fg" : "border-border text-muted hover:text-fg"}`}
+                  href={hrefWith(sp, { tags: activeTags.filter((a) => a !== t).join(",") || undefined })}
+                  className="flex min-h-8 items-center gap-1.5 rounded-full border border-accent bg-accent/10 py-1 pr-2 pl-3 hover:bg-accent/20"
                 >
                   #{t}
+                  <span aria-hidden className="text-muted">
+                    ✕
+                  </span>
+                  <span className="sr-only">(remove this tag filter)</span>
                 </Link>
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+          {activeTags.length > 1 && (
+            <Link href={hrefWith(sp, { tags: undefined })} className="btn-ghost px-2 py-1 text-xs">
+              Clear tags
+            </Link>
+          )}
+        </div>
       )}
 
       <p className="text-sm text-muted">
@@ -189,7 +199,7 @@ export default async function Files({ searchParams }: { searchParams: Promise<Se
           {filtered ? "No files match these filters." : "No files yet. Drop a file above to start."}
         </div>
       )}
-      <FileList items={items} collections={collections} collectionId={current?.id} />
+      <FileList items={items} collections={collections} collectionId={current?.id} allTags={allTags} />
 
       {pages > 1 && (
         <nav aria-label="Pagination" className="flex items-center justify-between text-sm">
