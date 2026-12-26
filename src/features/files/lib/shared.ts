@@ -74,13 +74,17 @@ export const COVER_FROM_ZIP = {
 } as const;
 
 /**
- * Images always have thumbnails. A PDF has them once its first page rendered, which records `Pages`.
- * Anything else with a cover records `_thumbnail`; keys starting with `_` are bookkeeping, not shown.
+ * Images always have thumbnails. Anything else with a cover records `_thumbnail`; keys starting with
+ * `_` are bookkeeping, not shown. PDFs from before that flag existed have one if they record `Pages`,
+ * unless `_thumbnail: false` says every page rendered blank.
  */
 export const hasThumbnail = (file: Pick<FileRow, "mime_type" | "metadata">) =>
   isImage(file.mime_type) ||
-  (file.mime_type === "application/pdf" && file.metadata.Pages !== undefined) ||
-  file.metadata._thumbnail === true;
+  file.metadata._thumbnail === true ||
+  (file.mime_type === "application/pdf" && file.metadata.Pages !== undefined && file.metadata._thumbnail !== false);
+
+/** Types we can make a thumbnail for: images, PDFs, and archives whose cover is in the zip. */
+export const canHaveThumbnail = (mime: string) => isImage(mime) || mime === "application/pdf" || mime in COVER_FROM_ZIP;
 
 export const ACCEPT = Object.keys(BY_EXTENSION).map((e) => `.${e}`).join(",");
 /**

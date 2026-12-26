@@ -1,7 +1,7 @@
 import "server-only";
 import type { ListItem } from "@/features/files/components/file-list";
-import { presignView } from "@/features/files/lib/s3";
-import { formatBytes, hasThumbnail, thumbKey, typeOfMime, type FileRow } from "@/features/files/lib/shared";
+import { presignThumb } from "@/features/files/lib/s3";
+import { canHaveThumbnail, formatBytes, hasThumbnail, typeOfMime, type FileRow } from "@/features/files/lib/shared";
 import { formatDate } from "@/lib/format";
 
 /** `thumb` picks the 160 px square (list) or the up-to-800 px cover (grid). */
@@ -17,7 +17,8 @@ export function toListItems(rows: FileRow[], tagHref: (tag: string) => string, t
       added: formatDate(f.created_at),
       tags: f.tags.map((name) => ({ name, href: tagHref(name) })),
       hidden: f.hidden,
-      thumbUrl: hasThumbnail(f) ? await presignView(thumbKey(f.hash, thumb)) : null,
+      canThumbnail: canHaveThumbnail(f.mime_type),
+      thumbUrl: hasThumbnail(f) ? await presignThumb(f, thumb) : null,
     })),
   );
 }

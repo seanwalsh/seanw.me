@@ -7,8 +7,8 @@ import { ThumbnailButton } from "@/features/files";
 import { TagField } from "@/features/files";
 import { requireAdmin } from "@/lib/auth";
 import { showHidden } from "@/features/files";
-import { presignView } from "@/features/files";
-import { COVER_FROM_ZIP, formatBytes, hasThumbnail, isImage, originalKey, thumbKey, typeOfMime, type Collection, type FileRow } from "@/features/files";
+import { presignThumb, presignView } from "@/features/files";
+import { canHaveThumbnail, formatBytes, hasThumbnail, isImage, originalKey, typeOfMime, type Collection, type FileRow } from "@/features/files";
 import { formatDate } from "@/lib/format";
 import { addToCollection, removeFromCollection, saveFile, setTrashed } from "@/features/files";
 
@@ -32,7 +32,7 @@ export default async function FileDetail({ params }: { params: Promise<{ id: str
   const key = originalKey(file.hash, file.original_filename);
   const category = typeOfMime(file.mime_type)?.category;
   const [preview, view, download] = await Promise.all([
-    hasThumbnail(file) ? presignView(thumbKey(file.hash, "md")) : null,
+    hasThumbnail(file) ? presignThumb(file, "md") : null,
     presignView(key),
     presignView(key, file.original_filename),
   ]);
@@ -98,7 +98,6 @@ export default async function FileDetail({ params }: { params: Promise<{ id: str
                   Open in a new tab
                 </a>
               )}
-              {category === "document" && !hasThumbnail(file) && <ThumbnailButton id={file.id} />}
             </>
           ) : (
             <>
@@ -108,9 +107,9 @@ export default async function FileDetail({ params }: { params: Promise<{ id: str
               ) : (
                 <p className="p-10 text-sm text-muted">No preview for this type. Download it to open it.</p>
               )}
-              {!preview && file.mime_type in COVER_FROM_ZIP && <ThumbnailButton id={file.id} />}
             </>
           )}
+          {canHaveThumbnail(file.mime_type) && <ThumbnailButton id={file.id} exists={hasThumbnail(file)} />}
           {(category === "audio" || category === "video") && (
             <p className="text-xs text-muted">If it won&apos;t play, your browser doesn&apos;t support the format. Download it instead.</p>
           )}

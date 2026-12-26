@@ -24,6 +24,7 @@ import {
 import {
   COVER_FROM_ZIP,
   HASH_PATTERN,
+  isImage,
   originalKey,
   PROCESS_BYTES,
   thumbKey,
@@ -112,12 +113,15 @@ async function putThumbnails(hash: string, thumbs: { thumbSm: Buffer; thumbMd: B
   ]);
 }
 
-/** Returns the metadata to record. A PDF that can't be rendered is still kept. */
-async function pdfThumbnails(hash: string, source: Buffer | { url: string }): Promise<Record<string, number>> {
+/**
+ * Returns the metadata to record. A PDF that can't be rendered is still kept. One whose pages all
+ * render blank records `_thumbnail: false`, so the list shows its type instead of a white square.
+ */
+async function pdfThumbnails(hash: string, source: Buffer | { url: string }): Promise<Record<string, number | boolean>> {
   try {
     const pdf = await processPdf(source);
-    await putThumbnails(hash, pdf);
-    return { Pages: pdf.pages };
+    if (pdf.thumbs) await putThumbnails(hash, pdf.thumbs);
+    return { Pages: pdf.pages, _thumbnail: !!pdf.thumbs };
   } catch (e) {
     console.error("pdfThumbnails", e);
     return {};
@@ -137,7 +141,7 @@ async function archiveCover(hash: string, mime: string, key: string, source: Zip
   }
 }
 
-/** For files added before thumbnails existed, or where making one failed. */
+/** Makes a file's thumbnails again: for files added before thumbnails existed, or with a bad one. */
 export async function generateThumbnail(id: string): Promise<{ error?: string }> {
   const { supabase } = await requireAdmin();
   try {
@@ -149,17 +153,28 @@ export async function generateThumbnail(id: string): Promise<{ error?: string }>
     check(error);
     const key = originalKey(file!.hash, file!.original_filename);
     let found: Record<string, string | number | boolean>;
-    if (file!.mime_type === "application/pdf") {
+    if (isImage(file!.mime_type)) {
+      // Images are 50 MB at most, so always small enough to load.
+      await putThumbnails(file!.hash, await processImage(await getObject(key)));
+      found = {};
+    } else if (file!.mime_type === "application/pdf") {
       const source = file!.size_bytes <= PROCESS_BYTES ? await getObject(key) : { url: await presignView(key) };
       found = await pdfThumbnails(file!.hash, source);
       if (!found.Pages) return { error: "Couldn't render this PDF. The server log has the reason." };
+      if (!found._thumbnail) {
+        // Still recorded, so the blank square goes away.
+        check((await supabase.from("files").update({ metadata: { ...file!.metadata, ...found } }).eq("id", id)).error);
+        refresh();
+        return { error: "The first pages of this PDF all render blank, so it has no thumbnail." };
+      }
     } else if (file!.mime_type in COVER_FROM_ZIP) {
       found = await archiveCover(file!.hash, file!.mime_type, key, s3Source(key, file!.size_bytes));
       if (!found._thumbnail) return { error: "Couldn't find a cover in this file. It may not be a zip. The server log has the reason." };
     } else {
       return { error: "This type has no thumbnails" };
     }
-    check((await supabase.from("files").update({ metadata: { ...file!.metadata, ...found } }).eq("id", id)).error);
+    // `_thumbAt` changes the thumbnail's URL, so browsers drop their cached copy.
+    check((await supabase.from("files").update({ metadata: { ...file!.metadata, ...found, _thumbAt: Date.now() } }).eq("id", id)).error);
     refresh();
     return {};
   } catch (e) {
