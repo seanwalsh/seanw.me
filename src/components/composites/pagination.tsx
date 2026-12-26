@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PageGapMenu } from "@/components/composites/page-gap-menu";
 import { PageJump } from "@/components/composites/page-jump";
 
 /** Page numbers to show: first, last, and `around` either side of the current page, with `null` for a gap. */
@@ -15,6 +16,13 @@ export function pageWindow(page: number, pages: number, around = 2): (number | n
     out.push(p);
   }
   return out;
+}
+
+/** The pages a gap at `i` stands for: everything between its neighbours. */
+function gapPages(shown: (number | null)[], i: number): number[] {
+  const from = (shown[i - 1] as number) + 1;
+  const to = (shown[i + 1] as number) - 1;
+  return Array.from({ length: to - from + 1 }, (_, k) => from + k);
 }
 
 const box = "inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg px-2 text-sm tabular-nums";
@@ -49,6 +57,7 @@ export function Pagination({
   const first = (page - 1) * perPage + 1;
   const last = Math.min(page * perPage, total);
   const fmt = (n: number) => n.toLocaleString("en-US");
+  const shown = pageWindow(page, pages);
 
   return (
     <nav aria-label="Pagination" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-sm">
@@ -69,10 +78,10 @@ export function Pagination({
               </span>
             )}
           </li>
-          {pageWindow(page, pages).map((p, i) =>
+          {shown.map((p, i) =>
             p === null ? (
-              <li key={`gap-${i}`} aria-hidden className={`${box} text-muted`}>
-                …
+              <li key={`gap-${i}`}>
+                <PageGapMenu className={box} pages={gapPages(shown, i).map((g) => ({ page: g, href: href(g) }))} />
               </li>
             ) : (
               <li key={p}>
