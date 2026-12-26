@@ -3,22 +3,28 @@
 import { useState, useTransition } from "react";
 import { generateThumbnail } from "@/features/files/lib/actions";
 
-export function ThumbnailButton({ id }: { id: string }) {
-  const [error, setError] = useState<string>();
+/** Makes the thumbnail, or makes it again when the current one is wrong (say, a blank cover). */
+export function ThumbnailButton({ id, exists }: { id: string; exists: boolean }) {
+  const [result, setResult] = useState<{ error?: string }>();
   const [pending, start] = useTransition();
   return (
     <div className="text-center">
       <button
         type="button"
-        className="btn-secondary"
+        className={exists ? "btn-ghost text-sm" : "btn-secondary"}
         disabled={pending}
-        onClick={() => start(async () => setError((await generateThumbnail(id)).error))}
+        onClick={() =>
+          start(async () => {
+            setResult(undefined);
+            setResult(await generateThumbnail(id));
+          })
+        }
       >
-        {pending ? "Generating…" : "Generate thumbnail"}
+        {pending ? "Making thumbnail…" : exists ? "Regenerate thumbnail" : "Generate thumbnail"}
       </button>
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-danger">
-          {error}
+      {result && (
+        <p role={result.error ? "alert" : "status"} className={`mt-2 text-sm ${result.error ? "text-danger" : "text-muted"}`}>
+          {result.error ?? "Thumbnail updated."}
         </p>
       )}
     </div>

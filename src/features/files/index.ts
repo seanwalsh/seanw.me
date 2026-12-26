@@ -12,6 +12,6 @@ export { addToCollection, createCollection, createFeed, deleteCollection, regene
 export { showHidden } from "./lib/hidden";
 export { filesView } from "./lib/view";
 export { toListItems } from "./lib/list";
-export { presignView } from "./lib/s3";
-export { CATEGORIES, COVER_FROM_ZIP, TYPES, formatBytes, hasThumbnail, isImage, originalKey, thumbKey, typeOfMime } from "./lib/shared";
+export { presignThumb, presignView } from "./lib/s3";
+export { CATEGORIES, COVER_FROM_ZIP, TYPES, canHaveThumbnail, formatBytes, hasThumbnail, isImage, originalKey, thumbKey, typeOfMime } from "./lib/shared";
 export type { Collection, FileRow, FilesView } from "./lib/shared";

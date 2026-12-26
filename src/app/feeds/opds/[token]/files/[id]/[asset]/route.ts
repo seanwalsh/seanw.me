@@ -1,5 +1,5 @@
-import { originalKey, hasThumbnail, thumbKey } from "@/features/files";
-import { presignView } from "@/features/files";
+import { originalKey, hasThumbnail } from "@/features/files";
+import { presignThumb, presignView } from "@/features/files";
 import { loadFeed, loadFeedFile } from "@/features/opds";
 import { opdsNotFound, QUIET } from "@/features/opds";
 
@@ -14,7 +14,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
 
   let url: string;
   if (asset === "download") url = await presignView(originalKey(file.hash, file.original_filename), file.original_filename);
-  else if ((asset === "cover" || asset === "thumbnail") && hasThumbnail(file)) url = await presignView(thumbKey(file.hash, asset === "cover" ? "md" : "sm"));
+  else if ((asset === "cover" || asset === "thumbnail") && hasThumbnail(file)) url = await presignThumb(file, asset === "cover" ? "md" : "sm");
   else return opdsNotFound();
 
   return new Response(null, { status: 302, headers: { ...QUIET, Location: url } });

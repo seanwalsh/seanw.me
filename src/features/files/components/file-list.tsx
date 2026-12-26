@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
-import { addTags, addToCollection, removeFromCollection, setHidden, setTrashed } from "@/features/files/lib/actions";
+import { useRef, useState, useTransition } from "react";
+import { addTags, addToCollection, generateThumbnail, removeFromCollection, setHidden, setTrashed } from "@/features/files/lib/actions";
 import { TagInput } from "@/features/files/components/tag-input";
 import type { Collection, FilesView } from "@/features/files/lib/shared";
 
@@ -19,8 +19,11 @@ export type ListItem = {
   added: string;
   tags: { name: string; href: string }[];
   hidden: boolean;
+  canThumbnail: boolean;
   thumbUrl: string | null;
 };
+
+type Regen = { done: number; total: number; failed: string[]; running: boolean };
 
 export function FileList({
   items,
@@ -42,6 +45,8 @@ export function FileList({
   const [tags, setTags] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
   const [pending, start] = useTransition();
+  const [regen, setRegen] = useState<Regen | null>(null);
+  const stopRegen = useRef(false);
 
   // Ignore selections for rows that have since left the list.
   const ids = selected.filter((id) => items.some((i) => i.id === id));
@@ -74,6 +79,21 @@ export function FileList({
       setSelected([]);
     });
 
+  // One file per request: a PDF can take most of a request's time limit on its own.
+  const regenerate = async (target: ListItem[]) => {
+    stopRegen.current = false;
+    const failed: string[] = [];
+    setRegen({ done: 0, total: target.length, failed, running: true });
+    for (const [i, f] of target.entries()) {
+      if (stopRegen.current) break;
+      const result = await generateThumbnail(f.id).catch(() => ({ error: "failed" }));
+      if (result.error) failed.push(f.title);
+      setRegen({ done: i + 1, total: target.length, failed: [...failed], running: true });
+    }
+    setRegen((r) => r && { ...r, running: false });
+  };
+  const thumbable = items.filter((i) => ids.includes(i.id) && i.canThumbnail);
+
   if (items.length === 0 && undo.length === 0) return null;
 
   return (
@@ -89,6 +109,32 @@ export function FileList({
           <button type="button" className="btn-secondary" disabled={pending} onClick={() => restore(undo)}>
             Undo
           </button>
+        </div>
+      )}
+
+      {regen && (
+        <div role="status" className="card flex flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm">
+          <span>
+            {regen.running
+              ? `Making thumbnails: ${regen.done} of ${regen.total}…`
+              : `Made ${regen.done - regen.failed.length} of ${regen.total} thumbnails.`}
+            {regen.failed.length > 0 && (
+              <span className="text-danger" title={regen.failed.join("\n")}>
+                {" "}
+                {regen.failed.length} couldn&apos;t be made: {regen.failed.slice(0, 3).join(", ")}
+                {regen.failed.length > 3 && ` and ${regen.failed.length - 3} more`}.
+              </span>
+            )}
+          </span>
+          {regen.running ? (
+            <button type="button" className="btn-secondary" onClick={() => (stopRegen.current = true)}>
+              Stop after this one
+            </button>
+          ) : (
+            <button type="button" className="btn-ghost" onClick={() => setRegen(null)}>
+              Dismiss
+            </button>
+          )}
         </div>
       )}
 
@@ -269,6 +315,15 @@ export function FileList({
               </button>
               <button type="button" className="btn-secondary" disabled={pending} onClick={() => run(async () => { await setHidden(ids, false); setSelected([]); })}>
                 Unhide
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={pending || regen?.running || thumbable.length === 0}
+                title={thumbable.length < ids.length ? `${ids.length - thumbable.length} of these have no thumbnail type and are skipped` : undefined}
+                onClick={() => regenerate(thumbable)}
+              >
+                {regen?.running ? `Making thumbnails ${regen.done}/${regen.total}…` : "Regenerate thumbnails"}
               </button>
               <button type="button" className="btn-danger ml-auto" disabled={pending} onClick={() => trashFiles(ids)}>
                 Move to trash

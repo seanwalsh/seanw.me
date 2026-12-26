@@ -16,7 +16,7 @@ import {
   type Part,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { PROCESS_BYTES } from "@/features/files/lib/shared";
+import { PROCESS_BYTES, thumbKey, type FileRow } from "@/features/files/lib/shared";
 
 function bucket() {
   const name = process.env.FILES_S3_BUCKET;
@@ -48,16 +48,24 @@ export function presignUpload(key: string, contentType: string, size: number) {
 
 /** Short-lived view URL. Signed from the top of the hour so the browser can cache thumbnails. */
 export function presignView(key: string, downloadAs?: string) {
+  return sign(key, downloadAs ? `attachment; filename*=UTF-8''${encodeURIComponent(downloadAs)}` : undefined);
+}
+
+/**
+ * A thumbnail's view URL. A regenerated thumbnail keeps its key, and its URL would stay the same
+ * for the rest of the hour, so the browser would keep showing the old one. `_thumbAt`, recorded
+ * when it is regenerated, goes into a signed (and harmless) header so the URL changes with it.
+ */
+export function presignThumb(file: Pick<FileRow, "hash" | "metadata">, size: "sm" | "md") {
+  const at = file.metadata._thumbAt;
+  return sign(thumbKey(file.hash, size), at ? `inline; filename="thumb-${size}-${at}.webp"` : undefined);
+}
+
+function sign(key: string, disposition?: string) {
   const hour = 3_600_000;
   return getSignedUrl(
     s3(),
-    new GetObjectCommand({
-      Bucket: bucket(),
-      Key: key,
-      ResponseContentDisposition: downloadAs
-        ? `attachment; filename*=UTF-8''${encodeURIComponent(downloadAs)}`
-        : undefined,
-    }),
+    new GetObjectCommand({ Bucket: bucket(), Key: key, ResponseContentDisposition: disposition }),
     { expiresIn: 7200, signingDate: new Date(Math.floor(Date.now() / hour) * hour) },
   );
 }
