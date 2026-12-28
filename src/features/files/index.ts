@@ -10,6 +10,7 @@ export { ThumbnailButton } from "./components/thumbnail-button";
 export { Uploader } from "./components/uploader";
 export { addToCollection, createCollection, createFeed, deleteCollection, regenerateFeedLink, removeFromCollection, saveFile, setTrashed } from "./lib/actions";
 export { showHidden } from "./lib/hidden";
+export { handleUpload } from "./lib/upload-route";
 export { filesView } from "./lib/view";
 export { toListItems } from "./lib/list";
 export { presignThumb, presignView } from "./lib/s3";

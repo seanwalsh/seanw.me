@@ -1,10 +1,10 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { TagInput } from "@/features/files/components/tag-input";
-import { cancelUpload, finalizeUpload, getPartUrl, prepareUpload } from "@/features/files/lib/actions";
 import { ACCEPT, formatBytes, titleFromFilename, uploadProblem, type Collection } from "@/features/files/lib/shared";
-import { sha256, uploadParts } from "@/features/files/lib/upload";
+import { sha256, uploadApi, uploadParts } from "@/features/files/lib/upload";
 
 type Status = "ready" | "uploading" | "done" | "duplicate" | "error" | "stopped";
 // `retryable` marks a failure that clicking Upload again can fix. Rejected files (wrong type, too big) can't be.
@@ -32,6 +32,16 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
   const nextKey = useRef(0);
   const abort = useRef<AbortController | null>(null);
   const pause = useRef(false);
+  const router = useRouter();
+
+  // Filtering to another collection makes it the default for the next batch, unless one is waiting.
+  useEffect(() => {
+    if (busy || items.some(waiting)) return;
+    setChosen(collectionId ? [collectionId] : []);
+  }, [collectionId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Leaving for another page stops the upload, rather than carrying on with nothing to show it.
+  useEffect(() => () => abort.current?.abort(), []);
 
   const add = (files: FileList | null) => {
     const added = Array.from(files ?? []).map((file): Item => {
@@ -60,10 +70,11 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
       const info = { hash: await sha256(file, percent("Reading"), signal), filename: file.name, size: file.size };
       const batch = { tags: tags.join(","), collectionIds: chosen, hidden: hide };
       stage = "starting the upload";
-      const prepared = await prepareUpload(info, batch);
+      const prepared = await uploadApi({ op: "prepare", info, batch }, signal);
       if (prepared.status === "error") return fail(prepared.error);
       if (prepared.status === "duplicate") {
         update(key, { status: "duplicate" });
+        router.refresh();
         return true;
       }
 
@@ -72,9 +83,12 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
       if (prepared.status === "multipart") {
         uploadId = prepared.uploadId;
         try {
-          await uploadParts(file, (part) => getPartUrl(info, prepared.uploadId, part), percent("Uploading"), signal);
+          const partUrl = async (partNumber: number) =>
+            (await uploadApi({ op: "part", info, uploadId: prepared.uploadId, partNumber }, signal)).url;
+          await uploadParts(file, partUrl, percent("Uploading"), signal);
         } catch (e) {
-          await cancelUpload(info, prepared.uploadId);
+          // Not tied to `signal`: after Stop this still has to reach the server.
+          await uploadApi({ op: "cancel", info, uploadId: prepared.uploadId }).catch(() => {});
           throw e;
         }
       } else {
@@ -84,9 +98,12 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
 
       stage = "recording it in the library";
       update(key, { progress: "Processing…" });
-      const { error } = await finalizeUpload(info, batch, uploadId);
+      // Not aborted by Stop: the file is already stored, so let it be recorded.
+      const { error } = await uploadApi({ op: "finalize", info, batch, uploadId });
       if (error) return fail(error);
       update(key, { status: "done" });
+      // The route doesn't refresh the page the way a server action does, so show the new file now.
+      router.refresh();
       return true;
     } catch (e) {
       if (signal.aborted) {
