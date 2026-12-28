@@ -31,6 +31,8 @@ export default async function FileDetail({ params }: { params: Promise<{ id: str
   const memberOf = new Set((memberRows.data ?? []).map((m) => m.collection_id as string));
   const key = originalKey(file.hash, file.original_filename);
   const category = typeOfMime(file.mime_type)?.category;
+  // Only PDFs play in the browser's viewer; other documents show their thumbnail, if any.
+  const playable = category === "audio" || category === "video" ? category : file.mime_type === "application/pdf" ? "pdf" : null;
   const [preview, view, download] = await Promise.all([
     hasThumbnail(file) ? presignThumb(file, "md") : null,
     presignView(key),
@@ -84,16 +86,16 @@ export default async function FileDetail({ params }: { params: Promise<{ id: str
               {/* eslint-disable-next-line @next/next/no-img-element -- presigned S3 URL, already a thumbnail */}
               <img src={preview} alt={file.title} className="max-h-[70vh] max-w-full rounded-md" />
             </a>
-          ) : category === "audio" || category === "video" || category === "document" ? (
+          ) : playable ? (
             <>
               <ClickToPreview
-                kind={category === "document" ? "pdf" : category}
+                kind={playable}
                 src={view}
                 title={file.title}
                 poster={preview}
                 size={formatBytes(file.size_bytes)}
               />
-              {category === "document" && (
+              {playable === "pdf" && (
                 <a href={view} target="_blank" rel="noreferrer" className="text-sm text-accent hover:underline">
                   Open in a new tab
                 </a>

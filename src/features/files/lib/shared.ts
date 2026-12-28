@@ -3,6 +3,7 @@
 export const CATEGORIES = {
   image: "Images",
   document: "Documents",
+  design: "Design files",
   ebook: "Ebooks",
   audio: "Audio",
   video: "Video",
@@ -25,6 +26,33 @@ const BY_EXTENSION: Record<string, FileType> = {
   tiff: type("image", "TIFF", "image/tiff"),
   svg: type("image", "SVG", "image/svg+xml"),
   pdf: type("document", "PDF", "application/pdf"),
+  docx: type("document", "Word", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+  dotx: type("document", "Word template", "application/vnd.openxmlformats-officedocument.wordprocessingml.template"),
+  doc: type("document", "Word 97–2003", "application/msword"),
+  xlsx: type("document", "Excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+  xltx: type("document", "Excel template", "application/vnd.openxmlformats-officedocument.spreadsheetml.template"),
+  xls: type("document", "Excel 97–2003", "application/vnd.ms-excel"),
+  pptx: type("document", "PowerPoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+  ppsx: type("document", "PowerPoint show", "application/vnd.openxmlformats-officedocument.presentationml.slideshow"),
+  potx: type("document", "PowerPoint template", "application/vnd.openxmlformats-officedocument.presentationml.template"),
+  ppt: type("document", "PowerPoint 97–2003", "application/vnd.ms-powerpoint"),
+  odt: type("document", "OpenDocument text", "application/vnd.oasis.opendocument.text"),
+  ods: type("document", "OpenDocument spreadsheet", "application/vnd.oasis.opendocument.spreadsheet"),
+  odp: type("document", "OpenDocument presentation", "application/vnd.oasis.opendocument.presentation"),
+  pages: type("document", "Pages", "application/vnd.apple.pages"),
+  numbers: type("document", "Numbers", "application/vnd.apple.numbers"),
+  key: type("document", "Keynote", "application/vnd.apple.keynote"),
+  rtf: type("document", "RTF", "application/rtf"),
+  csv: type("document", "CSV", "text/csv"),
+  psd: type("design", "Photoshop", "image/vnd.adobe.photoshop"),
+  psb: type("design", "Photoshop (large)", "application/vnd.adobe.photoshop-large"),
+  ai: type("design", "Illustrator", "application/illustrator"),
+  eps: type("design", "EPS", "application/postscript"),
+  indd: type("design", "InDesign", "application/x-indesign"),
+  idml: type("design", "InDesign markup", "application/vnd.adobe.indesign-idml-package"),
+  xd: type("design", "Adobe XD", "application/vnd.adobe.xd"),
+  aep: type("design", "After Effects", "application/vnd.adobe.aftereffects.project"),
+  prproj: type("design", "Premiere Pro", "application/vnd.adobe.premiere.project"),
   epub: type("ebook", "EPUB", "application/epub+zip"),
   mobi: type("ebook", "MOBI", "application/x-mobipocket-ebook"),
   azw: type("ebook", "AZW", "application/vnd.amazon.ebook"),
@@ -73,6 +101,32 @@ export const COVER_FROM_ZIP = {
   "application/vnd.comicbook-rar": "cbz",
 } as const;
 
+/** Office formats that are zips, so a preview image and some facts can be read from them. */
+export const OFFICE_ZIP = new Set([
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.template",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+  "application/vnd.openxmlformats-officedocument.presentationml.template",
+  "application/vnd.oasis.opendocument.text",
+  "application/vnd.oasis.opendocument.spreadsheet",
+  "application/vnd.oasis.opendocument.presentation",
+  "application/vnd.apple.pages",
+  "application/vnd.apple.numbers",
+  "application/vnd.apple.keynote",
+]);
+
+/** Adobe formats with a preview saved inside them. Illustrator files are usually PDFs as well. */
+export const ADOBE_PREVIEW = new Set([
+  "image/vnd.adobe.photoshop",
+  "application/vnd.adobe.photoshop-large",
+  "application/illustrator",
+  "application/postscript",
+  "application/x-indesign",
+]);
+
 /**
  * Images always have thumbnails. Anything else with a cover records `_thumbnail`; keys starting with
  * `_` are bookkeeping, not shown. PDFs from before that flag existed have one if they record `Pages`,
@@ -83,8 +137,9 @@ export const hasThumbnail = (file: Pick<FileRow, "mime_type" | "metadata">) =>
   file.metadata._thumbnail === true ||
   (file.mime_type === "application/pdf" && file.metadata.Pages !== undefined && file.metadata._thumbnail !== false);
 
-/** Types we can make a thumbnail for: images, PDFs, and archives whose cover is in the zip. */
-export const canHaveThumbnail = (mime: string) => isImage(mime) || mime === "application/pdf" || mime in COVER_FROM_ZIP;
+/** Types we can make a thumbnail for: images, PDFs, archives whose cover is in the zip, zipped office files and Adobe files. */
+export const canHaveThumbnail = (mime: string) =>
+  isImage(mime) || mime === "application/pdf" || mime in COVER_FROM_ZIP || OFFICE_ZIP.has(mime) || ADOBE_PREVIEW.has(mime);
 
 export const ACCEPT = Object.keys(BY_EXTENSION).map((e) => `.${e}`).join(",");
 /**

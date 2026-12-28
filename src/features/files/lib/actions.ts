@@ -8,12 +8,15 @@ import { SHOW_HIDDEN_COOKIE } from "@/features/files/lib/hidden";
 import { FILES_VIEW_COOKIE } from "@/features/files/lib/view";
 import { processImage, type ProcessedImage } from "@/features/files/lib/image";
 import { processComic, processEpub } from "@/features/files/lib/archive";
+import { HEAD_BYTES, processAdobe, TAIL_BYTES } from "@/features/files/lib/adobe";
+import { processOffice } from "@/features/files/lib/office";
 import { processPdf } from "@/features/files/lib/pdf";
 import {
   abortMultipart,
   completeMultipart,
   deleteObject,
   getObject,
+  getRange,
   objectSize,
   presignPart,
   presignUpload,
@@ -22,9 +25,11 @@ import {
   startMultipart,
 } from "@/features/files/lib/s3";
 import {
+  ADOBE_PREVIEW,
   COVER_FROM_ZIP,
   HASH_PATTERN,
   isImage,
+  OFFICE_ZIP,
   originalKey,
   PROCESS_BYTES,
   thumbKey,
@@ -141,6 +146,46 @@ async function archiveCover(hash: string, mime: string, key: string, source: Zip
   }
 }
 
+/**
+ * The preview image and facts saved inside a zipped office file. Many have no preview (Word saves one
+ * only when asked to), so the facts are recorded either way. One that can't be read is still kept.
+ */
+async function officeCover(hash: string, source: ZipSource): Promise<Record<string, string | number | boolean>> {
+  try {
+    const office = await processOffice(source);
+    if (office.thumbs) await putThumbnails(hash, office.thumbs);
+    return { ...office.metadata, _thumbnail: !!office.thumbs };
+  } catch (e) {
+    console.error("officeCover", e);
+    return {};
+  }
+}
+
+/**
+ * The preview saved inside an Adobe file. A large file isn't loaded whole: only its start and end,
+ * where the preview is. Illustrator files are tried as PDFs first, since most are.
+ */
+async function adobeCover(hash: string, mime: string, key: string, size: number, data: Buffer | null): Promise<Record<string, string | number | boolean>> {
+  try {
+    if (mime === "application/illustrator") {
+      const pdf = await processPdf(data ?? { url: await presignView(key) }).catch(() => null);
+      if (pdf?.thumbs) {
+        await putThumbnails(hash, pdf.thumbs);
+        return { _thumbnail: true };
+      }
+    }
+    const parts = data
+      ? [data]
+      : await Promise.all([getRange(key, 0, HEAD_BYTES - 1), getRange(key, Math.max(HEAD_BYTES, size - TAIL_BYTES), size - 1)]);
+    const adobe = await processAdobe(parts);
+    if (adobe.thumbs) await putThumbnails(hash, adobe.thumbs);
+    return { ...adobe.metadata, _thumbnail: !!adobe.thumbs };
+  } catch (e) {
+    console.error("adobeCover", e);
+    return {};
+  }
+}
+
 /** Makes a file's thumbnails again: for files added before thumbnails existed, or with a bad one. */
 export async function generateThumbnail(id: string): Promise<{ error?: string }> {
   const { supabase } = await requireAdmin();
@@ -170,6 +215,23 @@ export async function generateThumbnail(id: string): Promise<{ error?: string }>
     } else if (file!.mime_type in COVER_FROM_ZIP) {
       found = await archiveCover(file!.hash, file!.mime_type, key, s3Source(key, file!.size_bytes));
       if (!found._thumbnail) return { error: "Couldn't find a cover in this file. It may not be a zip. The server log has the reason." };
+    } else if (OFFICE_ZIP.has(file!.mime_type)) {
+      found = await officeCover(file!.hash, s3Source(key, file!.size_bytes));
+      if (!("_thumbnail" in found)) return { error: "Couldn't read this file. It may be damaged. The server log has the reason." };
+      if (!found._thumbnail) {
+        check((await supabase.from("files").update({ metadata: { ...file!.metadata, ...found } }).eq("id", id)).error);
+        refresh();
+        return { error: "This file has no preview saved inside it. In Word, turn on “Save thumbnail” when saving." };
+      }
+    } else if (ADOBE_PREVIEW.has(file!.mime_type)) {
+      const data = file!.size_bytes <= PROCESS_BYTES ? await getObject(key) : null;
+      found = await adobeCover(file!.hash, file!.mime_type, key, file!.size_bytes, data);
+      if (!("_thumbnail" in found)) return { error: "Couldn't read this file. The server log has the reason." };
+      if (!found._thumbnail) {
+        check((await supabase.from("files").update({ metadata: { ...file!.metadata, ...found } }).eq("id", id)).error);
+        refresh();
+        return { error: "This file has no preview saved inside it." };
+      }
     } else {
       return { error: "This type has no thumbnails" };
     }
@@ -222,7 +284,11 @@ export async function finalizeUpload(info: UploadInfo, batch: Batch, uploadId?: 
         ? await pdfThumbnails(info.hash, data ?? { url: await presignView(key) })
         : type.mime in COVER_FROM_ZIP
           ? await archiveCover(info.hash, type.mime, key, data ? bufferSource(data) : s3Source(key, size))
-          : {};
+          : OFFICE_ZIP.has(type.mime)
+            ? await officeCover(info.hash, data ? bufferSource(data) : s3Source(key, size))
+            : ADOBE_PREVIEW.has(type.mime)
+              ? await adobeCover(info.hash, type.mime, key, size, data)
+              : {};
 
     const { data: row, error } = await supabase
       .from("files")
