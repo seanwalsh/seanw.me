@@ -52,6 +52,22 @@ export function presignView(key: string, downloadAs?: string) {
 }
 
 /**
+ * A download URL, signed now and good for 12 hours: a batch of large files can take a long time, and
+ * a URL signed from the top of the hour could run out partway.
+ */
+export function presignDownload(key: string, downloadAs: string) {
+  return getSignedUrl(
+    s3(),
+    new GetObjectCommand({
+      Bucket: bucket(),
+      Key: key,
+      ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(downloadAs)}`,
+    }),
+    { expiresIn: 12 * 3600 },
+  );
+}
+
+/**
  * A thumbnail's view URL. A regenerated thumbnail keeps its key, and its URL would stay the same
  * for the rest of the hour, so the browser would keep showing the old one. `_thumbAt`, recorded
  * when it is regenerated, goes into a signed (and harmless) header so the URL changes with it.
