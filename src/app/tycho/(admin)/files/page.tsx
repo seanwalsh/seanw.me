@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Form from "next/form";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Pagination } from "@/components/composites/pagination";
@@ -106,10 +107,11 @@ export default async function Files({ searchParams }: { searchParams: Promise<Se
         </div>
       </div>
 
-      <Uploader key={sp.collection ?? ""} collections={collections} collectionId={current?.id} allTags={allTags} />
+      <Uploader collections={collections} collectionId={current?.id} allTags={allTags} />
 
       {/* Keyed on everything but tags, so picking tags doesn't remount (and close) the tag filter. */}
-      <form key={hrefWith(sp, { tags: undefined })} className="flex flex-wrap items-end gap-3" action="/tycho/files">
+      {/* next/form navigates in place, so applying filters doesn't reload the page and end an upload. */}
+      <Form key={hrefWith(sp, { tags: undefined })} className="flex flex-wrap items-end gap-3" action="/tycho/files">
         <div className="min-w-56 flex-1">
           <label htmlFor="q" className="label">
             Search
@@ -170,7 +172,7 @@ export default async function Files({ searchParams }: { searchParams: Promise<Se
             Clear filters
           </Link>
         )}
-      </form>
+      </Form>
 
       {activeTags.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
