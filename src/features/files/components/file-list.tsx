@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, useTransition } from "react";
-import { addTags, addToCollection, generateThumbnail, removeFromCollection, setHidden, setTrashed } from "@/features/files/lib/actions";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { addTags, addToCollection, downloadLinks, generateThumbnail, removeFromCollection, setHidden, setTrashed } from "@/features/files/lib/actions";
+import { canSaveZip, chooseZipFile, downloadEach, writeZip } from "@/features/files/lib/download";
 import { TagInput } from "@/features/files/components/tag-input";
-import type { Collection, FilesView } from "@/features/files/lib/shared";
+import { formatBytes, type Collection, type FilesView } from "@/features/files/lib/shared";
 
 /** Tags shown on a row before the rest fold into "+N". */
 const ROW_TAGS = 3;
@@ -24,6 +25,15 @@ export type ListItem = {
 };
 
 type Regen = { done: number; total: number; failed: string[]; running: boolean };
+type Download = {
+  state: "running" | "done" | "stopped" | "failed";
+  zip: boolean;
+  file: number;
+  total: number;
+  bytes: number;
+  totalBytes: number;
+  skipped: string[];
+};
 
 export function FileList({
   items,
@@ -47,6 +57,10 @@ export function FileList({
   const [pending, start] = useTransition();
   const [regen, setRegen] = useState<Regen | null>(null);
   const stopRegen = useRef(false);
+  const [download, setDownload] = useState<Download | null>(null);
+  const stopDownload = useRef<AbortController | null>(null);
+  // Leaving the page stops a zip in progress and throws the unfinished file away.
+  useEffect(() => () => stopDownload.current?.abort(), []);
 
   // Ignore selections for rows that have since left the list.
   const ids = selected.filter((id) => items.some((i) => i.id === id));
@@ -92,6 +106,56 @@ export function FileList({
     }
     setRegen((r) => r && { ...r, running: false });
   };
+  /**
+   * One file downloads as itself. Several are zipped straight to disk where the browser can (Chrome,
+   * Edge); elsewhere they download one by one.
+   */
+  const downloadFiles = async (target: string[]) => {
+    const zip = target.length > 1 && canSaveZip();
+    let out: WritableStream<Uint8Array> | null = null;
+    if (zip) {
+      // The save dialog has to open straight from the click, before anything else is awaited.
+      out = await chooseZipFile().catch(() => null);
+      if (!out) return;
+    }
+    const controller = new AbortController();
+    stopDownload.current = controller;
+    const base: Download = { state: "running", zip, file: 0, total: target.length, bytes: 0, totalBytes: 0, skipped: [] };
+    setDownload(base);
+    try {
+      const links = await downloadLinks(target);
+      const totalBytes = links.reduce((sum, l) => sum + l.size, 0);
+      setDownload({ ...base, total: links.length, totalBytes });
+      if (!zip || !out) {
+        await downloadEach(links, controller.signal);
+        setDownload({ ...base, state: "done", file: links.length, total: links.length, totalBytes, bytes: totalBytes });
+        return;
+      }
+      // Progress arrives per chunk; redraw only when the file or the whole percent changes.
+      let shown = "";
+      const { skipped } = await writeZip(
+        links,
+        out,
+        ({ file, bytes }) => {
+          const key = `${file}:${Math.floor((bytes / Math.max(1, totalBytes)) * 100)}`;
+          if (key === shown) return;
+          shown = key;
+          setDownload((d) => d && { ...d, file, bytes });
+        },
+        controller.signal,
+      );
+      setDownload((d) => d && { ...d, state: "done", file: links.length, bytes: totalBytes, skipped });
+    } catch (e) {
+      console.error("Download failed", e);
+      // Closes the save dialog's file without keeping it, if the zip never started.
+      await out?.abort().catch(() => {});
+      setDownload((d) => d && { ...d, state: controller.signal.aborted ? "stopped" : "failed" });
+    } finally {
+      stopDownload.current = null;
+    }
+  };
+  const downloading = download?.state === "running";
+
   const thumbable = items.filter((i) => ids.includes(i.id) && i.canThumbnail);
 
   if (items.length === 0 && undo.length === 0) return null;
@@ -132,6 +196,40 @@ export function FileList({
             </button>
           ) : (
             <button type="button" className="btn-ghost" onClick={() => setRegen(null)}>
+              Dismiss
+            </button>
+          )}
+        </div>
+      )}
+
+      {download && (
+        <div role="status" className="card flex flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm">
+          <span>
+            {download.state === "running" &&
+              (download.zip
+                ? `Zipping file ${download.file} of ${download.total}: ${formatBytes(download.bytes)} of ${formatBytes(download.totalBytes)}…`
+                : `Starting ${download.total} ${download.total === 1 ? "download" : "downloads"}…`)}
+            {download.state === "done" &&
+              (download.zip
+                ? `Saved ${download.total - download.skipped.length} ${download.total - download.skipped.length === 1 ? "file" : "files"} in the zip.`
+                : `Started ${download.total} ${download.total === 1 ? "download" : "downloads"}. If some are missing, allow this site to download several files.`)}
+            {download.state === "stopped" && "Download stopped. Nothing was saved."}
+            {download.state === "failed" && <span className="text-danger">The download failed partway, so nothing was saved. Try again.</span>}
+            {download.skipped.length > 0 && (
+              <span className="text-danger" title={download.skipped.join("\n")}>
+                {" "}
+                {download.skipped.length} couldn&apos;t be fetched and {download.skipped.length === 1 ? "isn't" : "aren't"} in it:{" "}
+                {download.skipped.slice(0, 3).join(", ")}
+                {download.skipped.length > 3 && ` and ${download.skipped.length - 3} more`}.
+              </span>
+            )}
+          </span>
+          {download.state === "running" ? (
+            <button type="button" className="btn-secondary" onClick={() => stopDownload.current?.abort()}>
+              Stop
+            </button>
+          ) : (
+            <button type="button" className="btn-ghost" onClick={() => setDownload(null)}>
               Dismiss
             </button>
           )}
@@ -260,6 +358,15 @@ export function FileList({
             Clear
           </button>
           <span aria-hidden className="mx-1 h-6 w-px bg-border" />
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={downloading}
+            title={ids.length > 1 && !canSaveZip() ? "This browser can't save a zip, so each file downloads on its own" : undefined}
+            onClick={() => downloadFiles(ids)}
+          >
+            {ids.length > 1 && canSaveZip() ? "Download as zip" : "Download"}
+          </button>
           {trash ? (
             <button type="button" className="btn-secondary" disabled={pending} onClick={() => restore(ids)}>
               Restore

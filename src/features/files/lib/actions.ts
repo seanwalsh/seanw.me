@@ -22,6 +22,7 @@ import {
   objectSize,
   presignPart,
   presignUpload,
+  presignDownload,
   presignView,
   putObject,
   startMultipart,
@@ -40,6 +41,7 @@ import {
   titleFromFilename,
   typeOfName,
   uploadProblem,
+  type FileRow,
   type FilesView,
 } from "@/features/files/lib/shared";
 import { bufferSource, s3Source, type ZipSource } from "@/features/files/lib/zip";
@@ -368,6 +370,37 @@ export async function finalizeUpload(info: UploadInfo, batch: Batch, uploadId?: 
     console.error("finalizeUpload", e);
     return { error: "Couldn't process the upload" };
   }
+}
+
+export type DownloadLink = { id: string; filename: string; url: string; size: number; lastModified: string };
+
+/** URLs to download the chosen files from, in the order given. */
+export async function downloadLinks(ids: string[]): Promise<DownloadLink[]> {
+  const { supabase } = await requireAdmin();
+  const wanted = [...new Set(ids)].slice(0, 2000);
+  const rows: Pick<FileRow, "id" | "hash" | "original_filename" | "size_bytes" | "created_at">[] = [];
+  // In slices, so the list of ids stays well inside a URL's length.
+  for (let i = 0; i < wanted.length; i += 200) {
+    const { data, error } = await supabase
+      .from("files")
+      .select("id, hash, original_filename, size_bytes, created_at")
+      .in("id", wanted.slice(i, i + 200));
+    check(error);
+    rows.push(...(data ?? []));
+  }
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return Promise.all(
+    wanted
+      .map((id) => byId.get(id))
+      .filter((r) => !!r)
+      .map(async (r) => ({
+        id: r.id,
+        filename: r.original_filename,
+        url: await presignDownload(originalKey(r.hash, r.original_filename), r.original_filename),
+        size: r.size_bytes,
+        lastModified: r.created_at,
+      })),
+  );
 }
 
 export async function setTrashed(ids: string[], trashed: boolean) {
