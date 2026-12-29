@@ -166,6 +166,8 @@ export type FileRow = {
   id: string;
   hash: string;
   original_filename: string;
+  /** Other names the same file was uploaded under later. */
+  other_filenames: string[];
   title: string;
   mime_type: string;
   size_bytes: number;

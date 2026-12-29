@@ -196,8 +196,8 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
       </label>
 
       {items.length > 0 && (
-        <div className="card space-y-4 p-4">
-          <ul className="divide-y divide-border text-sm" aria-live="polite">
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+          <ul className="card divide-y divide-border px-4 py-2 text-sm" aria-live="polite">
             {items.map((i) => (
               <li key={i.key} className="flex items-center gap-3 py-2">
                 <span className="min-w-0 flex-1 truncate">
@@ -224,8 +224,13 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
               </li>
             ))}
           </ul>
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="min-w-56 flex-1">
+          {/* The settings stay in view beside a long list: sticky under the admin header on wide screens, above the list on narrow ones. */}
+          <div className="card order-first space-y-4 p-4 lg:sticky lg:top-20 lg:order-none lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
+            <p className="text-sm font-medium">
+              {items.length} {items.length === 1 ? "file" : "files"}
+              {finished > 0 && <span className="font-normal text-muted"> · {finished} finished</span>}
+            </p>
+            <div>
               <label htmlFor="batch-tags" className="label">
                 Tags for this batch
               </label>
@@ -236,9 +241,9 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
               Hide these files
             </label>
             {collections.length > 0 && (
-              <fieldset className="w-full" disabled={busy}>
+              <fieldset disabled={busy}>
                 <legend className="label">Collections</legend>
-                <div className="flex max-h-32 flex-wrap gap-x-4 gap-y-2 overflow-y-auto text-sm">
+                <div className="flex max-h-48 flex-col gap-2 overflow-y-auto text-sm">
                   {collections.map((c) => (
                     <label key={c.id} className="flex items-center gap-2">
                       <input
@@ -252,45 +257,47 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
                 </div>
               </fieldset>
             )}
-            <button type="button" className="btn-primary" disabled={busy || ready === 0} onClick={uploadAll}>
-              {busy ? "Uploading…" : `${label} ${ready} ${ready === 1 ? "file" : "files"}`}
-            </button>
-            {busy && (
-              <>
-                <button type="button" className="btn-secondary" disabled={pausing} onClick={() => { pause.current = true; setPausing(true); }}>
-                  {pausing ? "Pausing after this file…" : "Pause after this file"}
-                </button>
-                <button type="button" className="btn-danger" onClick={() => abort.current?.abort()}>
-                  Stop
-                </button>
-              </>
-            )}
-            {!busy && unfinished > 0 && (
-              <ConfirmAction
-                className="btn-secondary"
-                label={`Clear ${unfinished} not uploaded`}
-                confirmLabel={`Yes, remove ${unfinished} ${unfinished === 1 ? "file" : "files"} from the list`}
-                action={async () => {
-                  // Only the list is cleared: nothing has reached the library, and nothing there is touched.
-                  setItems((prev) => prev.filter((i) => i.status === "done" || i.status === "duplicate"));
-                  clearSettings();
-                }}
-              />
-            )}
-            {finished > 0 && (
-              <button
-                type="button"
-                className="btn-secondary"
-                disabled={busy}
-                onClick={() => {
-                  const rest = items.filter((i) => i.status !== "done" && i.status !== "duplicate");
-                  setItems(rest);
-                  if (!rest.some(waiting)) clearSettings();
-                }}
-              >
-                Clear {finished} finished
+            <div className="flex flex-col gap-2">
+              <button type="button" className="btn-primary" disabled={busy || ready === 0} onClick={uploadAll}>
+                {busy ? "Uploading…" : `${label} ${ready} ${ready === 1 ? "file" : "files"}`}
               </button>
-            )}
+              {busy && (
+                <>
+                  <button type="button" className="btn-secondary" disabled={pausing} onClick={() => { pause.current = true; setPausing(true); }}>
+                    {pausing ? "Pausing after this file…" : "Pause after this file"}
+                  </button>
+                  <button type="button" className="btn-danger" onClick={() => abort.current?.abort()}>
+                    Stop
+                  </button>
+                </>
+              )}
+              {!busy && unfinished > 0 && (
+                <ConfirmAction
+                  className="btn-secondary"
+                  label={`Clear ${unfinished} not uploaded`}
+                  confirmLabel={`Yes, remove ${unfinished} ${unfinished === 1 ? "file" : "files"} from the list`}
+                  action={async () => {
+                    // Only the list is cleared: nothing has reached the library, and nothing there is touched.
+                    setItems((prev) => prev.filter((i) => i.status === "done" || i.status === "duplicate"));
+                    clearSettings();
+                  }}
+                />
+              )}
+              {finished > 0 && (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    const rest = items.filter((i) => i.status !== "done" && i.status !== "duplicate");
+                    setItems(rest);
+                    if (!rest.some(waiting)) clearSettings();
+                  }}
+                >
+                  Clear {finished} finished
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

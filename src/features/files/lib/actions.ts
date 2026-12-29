@@ -85,9 +85,20 @@ export async function prepareUpload(info: UploadInfo, batch: Batch): Promise<Pre
   if (!type || problem) return { status: "error", error: problem ?? "Unsupported file type" };
 
   try {
-    const existing = await supabase.from("files").select("id").eq("hash", info.hash).maybeSingle();
+    const existing = await supabase
+      .from("files")
+      .select("id, original_filename, other_filenames")
+      .eq("hash", info.hash)
+      .maybeSingle();
     check(existing.error);
     if (existing.data) {
+      // Keep the name it came in under this time, so searching for it finds the file.
+      const name = info.filename.slice(-255);
+      const others: string[] = existing.data.other_filenames ?? [];
+      if (name !== existing.data.original_filename && !others.includes(name)) {
+        const other_filenames = [...others, name].slice(-50);
+        check((await supabase.from("files").update({ other_filenames }).eq("id", existing.data.id)).error);
+      }
       // Uploading something again also takes it back out of the trash.
       check((await supabase.from("files").update({ trashed_at: null }).eq("id", existing.data.id)).error);
       await applyBatch(supabase, existing.data.id, batch);
