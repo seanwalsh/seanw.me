@@ -70,6 +70,10 @@ const BY_EXTENSION: Record<string, FileType> = {
   avi: type("video", "AVI", "video/x-msvideo"),
   mkv: type("video", "MKV", "video/x-matroska"),
   webm: type("video", "WebM", "video/webm"),
+  mpg: type("video", "MPEG", "video/mpeg"),
+  mpeg: type("video", "MPEG", "video/mpeg"),
+  wmv: type("video", "WMV", "video/x-ms-wmv"),
+  "3gp": type("video", "3GP", "video/3gpp"),
   zip: type("archive", "ZIP", "application/zip"),
   rar: type("archive", "RAR", "application/vnd.rar"),
   "7z": type("archive", "7z", "application/x-7z-compressed"),
@@ -137,9 +141,11 @@ export const hasThumbnail = (file: Pick<FileRow, "mime_type" | "metadata">) =>
   file.metadata._thumbnail === true ||
   (file.mime_type === "application/pdf" && file.metadata.Pages !== undefined && file.metadata._thumbnail !== false);
 
-/** Types we can make a thumbnail for: images, PDFs, archives whose cover is in the zip, zipped office files and Adobe files. */
+export const isVideo = (mime: string) => typeOfMime(mime)?.category === "video";
+
+/** Types we can make a thumbnail for: images, videos, PDFs, archives whose cover is in the zip, zipped office files and Adobe files. */
 export const canHaveThumbnail = (mime: string) =>
-  isImage(mime) || mime === "application/pdf" || mime in COVER_FROM_ZIP || OFFICE_ZIP.has(mime) || ADOBE_PREVIEW.has(mime);
+  isImage(mime) || isVideo(mime) || mime === "application/pdf" || mime in COVER_FROM_ZIP || OFFICE_ZIP.has(mime) || ADOBE_PREVIEW.has(mime);
 
 export const ACCEPT = Object.keys(BY_EXTENSION).map((e) => `.${e}`).join(",");
 /**

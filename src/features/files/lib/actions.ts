@@ -11,6 +11,7 @@ import { processComic, processEpub } from "@/features/files/lib/archive";
 import { HEAD_BYTES, processAdobe, TAIL_BYTES } from "@/features/files/lib/adobe";
 import { processOffice } from "@/features/files/lib/office";
 import { processPdf } from "@/features/files/lib/pdf";
+import { processVideo } from "@/features/files/lib/video";
 import {
   abortMultipart,
   completeMultipart,
@@ -29,6 +30,7 @@ import {
   COVER_FROM_ZIP,
   HASH_PATTERN,
   isImage,
+  isVideo,
   OFFICE_ZIP,
   originalKey,
   PROCESS_BYTES,
@@ -186,6 +188,22 @@ async function adobeCover(hash: string, mime: string, key: string, size: number,
   }
 }
 
+/**
+ * A poster frame, the duration and the picture size of a video. ffmpeg reads it from S3 through a
+ * presigned URL, seeking with range requests, so even a large video is never downloaded. One that
+ * can't be read is still kept, without a thumbnail.
+ */
+async function videoCover(hash: string, key: string): Promise<{ metadata: Record<string, string | boolean>; width: number | null; height: number | null }> {
+  try {
+    const video = await processVideo(await presignView(key));
+    if (video.thumbs) await putThumbnails(hash, video.thumbs);
+    return { metadata: { ...video.metadata, _thumbnail: !!video.thumbs }, width: video.width, height: video.height };
+  } catch (e) {
+    console.error("videoCover", e);
+    return { metadata: {}, width: null, height: null };
+  }
+}
+
 /** Makes a file's thumbnails again: for files added before thumbnails existed, or with a bad one. */
 export async function generateThumbnail(id: string): Promise<{ error?: string }> {
   const { supabase } = await requireAdmin();
@@ -223,6 +241,13 @@ export async function generateThumbnail(id: string): Promise<{ error?: string }>
         refresh();
         return { error: "This file has no preview saved inside it. In Word, turn on “Save thumbnail” when saving." };
       }
+    } else if (isVideo(file!.mime_type)) {
+      const video = await videoCover(file!.hash, key);
+      if (!video.metadata._thumbnail) return { error: "Couldn't take a frame from this video. The server log has the reason." };
+      const size = video.width ? { width: video.width, height: video.height } : {};
+      check((await supabase.from("files").update({ metadata: { ...file!.metadata, ...video.metadata, _thumbAt: Date.now() }, ...size }).eq("id", id)).error);
+      refresh();
+      return {};
     } else if (ADOBE_PREVIEW.has(file!.mime_type)) {
       const data = file!.size_bytes <= PROCESS_BYTES ? await getObject(key) : null;
       found = await adobeCover(file!.hash, file!.mime_type, key, file!.size_bytes, data);
@@ -279,8 +304,10 @@ export async function finalizeUpload(info: UploadInfo, batch: Batch, uploadId?: 
       }
       await putThumbnails(info.hash, image);
     }
-    const coverMetadata =
-      type.mime === "application/pdf"
+    const video = type.category === "video" ? await videoCover(info.hash, key) : null;
+    const coverMetadata = video
+      ? video.metadata
+      : type.mime === "application/pdf"
         ? await pdfThumbnails(info.hash, data ?? { url: await presignView(key) })
         : type.mime in COVER_FROM_ZIP
           ? await archiveCover(info.hash, type.mime, key, data ? bufferSource(data) : s3Source(key, size))
@@ -298,8 +325,8 @@ export async function finalizeUpload(info: UploadInfo, batch: Batch, uploadId?: 
         title: titleFromFilename(info.filename).slice(0, 200),
         mime_type: image?.mimeType ?? type.mime,
         size_bytes: size,
-        width: image?.width ?? null,
-        height: image?.height ?? null,
+        width: image?.width ?? video?.width ?? null,
+        height: image?.height ?? video?.height ?? null,
         taken_at: image?.takenAt ?? null,
         metadata: image?.metadata ?? coverMetadata,
       })

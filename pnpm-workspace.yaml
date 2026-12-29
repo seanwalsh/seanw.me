@@ -1,0 +1,3 @@
+# The bundled ffmpeg's install script only marks the binary executable.
+allowBuilds:
+  '@ffmpeg-installer/darwin-arm64': true
