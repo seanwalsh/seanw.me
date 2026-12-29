@@ -43,6 +43,7 @@ export default async function FileDetail({ params }: { params: Promise<{ id: str
 
   const details: [string, string][] = [
     ["Original filename", file.original_filename],
+    ...((file.other_filenames ?? []).length ? [["Also uploaded as", file.other_filenames.join("\n")] as [string, string]] : []),
     ["Type", typeOfMime(file.mime_type)?.label ?? file.mime_type],
     ["Size", formatBytes(file.size_bytes)],
     ...(file.width ? [["Dimensions", `${file.width} × ${file.height}`] as [string, string]] : []),
@@ -149,7 +150,7 @@ export default async function FileDetail({ params }: { params: Promise<{ id: str
               {details.map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-4">
                   <dt className="text-muted">{k}</dt>
-                  <dd className="min-w-0 break-words text-right">{v}</dd>
+                  <dd className="min-w-0 whitespace-pre-line break-words text-right">{v}</dd>
                 </div>
               ))}
             </dl>

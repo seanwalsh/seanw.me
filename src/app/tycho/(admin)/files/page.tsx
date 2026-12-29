@@ -31,11 +31,14 @@ type SortKey = keyof typeof SORTS;
 
 type Search = { q?: string; type?: string; tags?: string; collection?: string; sort?: string; page?: string; per?: string };
 
-/** A PostgREST filter matching `word` anywhere in the title or filename, taken literally. */
+/**
+ * A PostgREST filter matching `word` anywhere in the title or any filename, taken literally.
+ * `filenames` is a computed column: the first filename and every other one it was uploaded under.
+ */
 function titleOrNameHas(word: string) {
   const like = `%${word.replace(/[\\%_]/g, "\\$&")}%`;
   const quoted = `"${like.replace(/[\\"]/g, "\\$&")}"`;
-  return `title.ilike.${quoted},original_filename.ilike.${quoted}`;
+  return `title.ilike.${quoted},filenames.ilike.${quoted}`;
 }
 
 function hrefWith(sp: Search, patch: Partial<Search>) {
