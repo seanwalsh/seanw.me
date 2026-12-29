@@ -165,6 +165,8 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
   const finished = items.filter((i) => i.status === "done" || i.status === "duplicate").length;
   // Everything not yet in the library: waiting, stopped, failed or rejected.
   const unfinished = items.length - finished;
+  // Rounded down, so 100% means every file really is finished.
+  const percentDone = items.length ? Math.floor((finished / items.length) * 100) : 0;
   const fresh = items.some((i) => i.status === "ready");
   const label = fresh ? "Upload" : items.some((i) => i.status === "stopped") ? "Resume" : "Retry";
 
@@ -231,10 +233,26 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
           </ul>
           {/* The settings stay in view beside a long list: sticky under the admin header on wide screens, above the list on narrow ones. */}
           <div className="card order-first space-y-4 p-4 lg:sticky lg:top-20 lg:order-none lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
-            <p className="text-sm font-medium">
-              {items.length} {items.length === 1 ? "file" : "files"}
-              {finished > 0 && <span className="font-normal text-muted"> · {finished} finished</span>}
-            </p>
+            <div className="space-y-2">
+              <p className="flex items-baseline gap-2 text-sm font-medium">
+                <span>
+                  {items.length} {items.length === 1 ? "file" : "files"}
+                  {finished > 0 && <span className="font-normal text-muted"> · {finished} finished</span>}
+                </span>
+                <span className="ml-auto text-xs font-normal tabular-nums text-muted">{percentDone}%</span>
+              </p>
+              <div
+                role="progressbar"
+                aria-label="Files finished"
+                aria-valuemin={0}
+                aria-valuemax={items.length}
+                aria-valuenow={finished}
+                aria-valuetext={`${finished} of ${items.length} finished`}
+                className="h-2 overflow-hidden rounded-full bg-border"
+              >
+                <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${percentDone}%` }} />
+              </div>
+            </div>
             <div>
               <label htmlFor="batch-tags" className="label">
                 Tags for this batch
