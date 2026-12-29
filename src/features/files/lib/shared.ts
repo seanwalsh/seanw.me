@@ -29,6 +29,7 @@ const BY_EXTENSION: Record<string, FileType> = {
   // Raw photos get their thumbnail from the JPEG preview inside them (lib/raw.ts). Any TIFF-based
   // raw works the same way: CR2, ARW, DNG, PEF and others need only a line here.
   nef: type("raw", "Nikon NEF", "image/x-nikon-nef"),
+  arw: type("raw", "Sony ARW", "image/x-sony-arw"),
   pdf: type("document", "PDF", "application/pdf"),
   docx: type("document", "Word", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
   dotx: type("document", "Word template", "application/vnd.openxmlformats-officedocument.wordprocessingml.template"),
