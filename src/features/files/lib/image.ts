@@ -26,6 +26,25 @@ export type ProcessedImage = {
   thumbMd: Buffer; // fits within 800px, for previews
 };
 
+/** The EXIF facts worth keeping, cleaned for Postgres. Also used for raw photos. */
+export async function exifMetadata(data: Buffer): Promise<Record<string, string | number>> {
+  const exif: Record<string, unknown> =
+    (await exifr.parse(data, { tiff: true, exif: true, gps: true }).catch(() => null)) ?? {};
+  const metadata: Record<string, string | number> = {};
+  for (const key of [...EXIF_FIELDS, "latitude", "longitude"]) {
+    const v = exif[key];
+    if (v instanceof Date) {
+      if (!Number.isNaN(v.getTime())) metadata[key] = v.toISOString();
+    } else if (typeof v === "string") {
+      const clean = v.replace(/\0/g, "").trim().slice(0, 500); // Postgres rejects NUL
+      if (clean) metadata[key] = clean;
+    } else if (typeof v === "number" && Number.isFinite(v)) {
+      metadata[key] = v;
+    }
+  }
+  return metadata;
+}
+
 /** Reads an image's real type, dimensions and EXIF, and makes both thumbnails. */
 export async function processImage(data: Buffer): Promise<ProcessedImage> {
   const meta = await sharp(data).metadata();
@@ -38,20 +57,7 @@ export async function processImage(data: Buffer): Promise<ProcessedImage> {
   const turned = (meta.orientation ?? 1) >= 5;
   const height = meta.pageHeight ?? meta.height;
 
-  const exif: Record<string, unknown> =
-    (await exifr.parse(data, { tiff: true, exif: true, gps: true }).catch(() => null)) ?? {};
-  const metadata: ProcessedImage["metadata"] = {};
-  for (const key of [...EXIF_FIELDS, "latitude", "longitude"]) {
-    const v = exif[key];
-    if (v instanceof Date) {
-      if (!Number.isNaN(v.getTime())) metadata[key] = v.toISOString();
-    } else if (typeof v === "string") {
-      const clean = v.replace(/\0/g, "").trim().slice(0, 500); // Postgres rejects NUL
-      if (clean) metadata[key] = clean;
-    } else if (typeof v === "number" && Number.isFinite(v)) {
-      metadata[key] = v;
-    }
-  }
+  const metadata: ProcessedImage["metadata"] = await exifMetadata(data);
   if (meta.space) metadata.ColorSpace = meta.space;
   if (meta.density) metadata.DPI = meta.density;
   if ((meta.format === "gif" || meta.format === "webp") && (meta.pages ?? 1) > 1) metadata.Animated = true;
