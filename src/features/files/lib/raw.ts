@@ -26,7 +26,7 @@ type Preview = { offset: number; length: number };
  * orientation. Cameras store a full-size JPEG next to the sensor data; decoding the sensor data
  * itself would need a raw converter, so the preview is used instead.
  */
-async function findPreviews(source: Source): Promise<{ previews: Preview[]; orientation: number }> {
+async function findPreviews(source: Source): Promise<{ previews: Preview[]; orientation: number; full: { width: number; height: number } | null }> {
   const header = await source.read(0, 7);
   const order = header.toString("latin1", 0, 2);
   if ((order !== "II" && order !== "MM") || (header.readUInt16LE(2) !== 42 && header.readUInt16BE(2) !== 42)) {
@@ -38,6 +38,8 @@ async function findPreviews(source: Source): Promise<{ previews: Preview[]; orie
 
   const previews: Preview[] = [];
   let orientation = 1;
+  // The sensor data's size, as stored (before turning for orientation).
+  let full: { width: number; height: number } | null = null;
   const seen = new Set<number>();
   const queue: { offset: number; top: boolean }[] = [{ offset: u32(header, 4), top: true }];
 
@@ -76,13 +78,18 @@ async function findPreviews(source: Source): Promise<{ previews: Preview[]; orie
       previews.push({ offset: strips[0], length: stripLengths[0] });
     }
 
+    // The full-resolution image (NewSubfileType 0): its size is the photo's, give or take a few edge pixels.
+    const width = tags.get(0x0100)?.[0];
+    const height = tags.get(0x0101)?.[0];
+    if ((tags.get(0x00fe)?.[0] ?? 0) === 0 && width && height && width * height > (full ? full.width * full.height : 0)) full = { width, height };
+
     for (const sub of tags.get(0x014a) ?? []) queue.push({ offset: sub, top: false }); // SubIFDs
     const next = u32(ifd, count * 12);
     if (next) queue.push({ offset: next, top });
   }
 
   const usable = previews.filter((p) => p.length > 1000 && p.length <= MAX_PREVIEW_BYTES && p.offset + p.length <= source.size);
-  return { previews: usable.sort((a, b) => b.length - a.length), orientation };
+  return { previews: usable.sort((a, b) => b.length - a.length), orientation, full };
 }
 
 /** Turns the preview the way the camera was held: previews are stored as the sensor saw them. */
@@ -98,7 +105,7 @@ export async function processRaw(source: Source): Promise<RawInfo> {
   const metadata = await exifMetadata(head).catch(() => ({}) as Record<string, string | number>);
   const takenAt = typeof metadata.DateTimeOriginal === "string" ? metadata.DateTimeOriginal : null;
 
-  const { previews, orientation } = await findPreviews(source);
+  const { previews, orientation, full } = await findPreviews(source);
   for (const preview of previews.slice(0, 3)) {
     const bytes = await source.read(preview.offset, preview.offset + preview.length - 1);
     if (bytes[0] !== 0xff || bytes[1] !== 0xd8) continue; // not a JPEG
@@ -106,7 +113,16 @@ export async function processRaw(source: Source): Promise<RawInfo> {
       const upright = await orient(bytes, orientation);
       const meta = await sharp(upright, { failOn: "none" }).metadata();
       const thumbs = await coverThumbnails(upright);
-      return { thumbs, width: meta.width ?? null, height: meta.height ?? null, takenAt, metadata };
+      let width = meta.width ?? null;
+      let height = meta.height ?? null;
+      // Sony's ARW keeps only a small preview (1616 × 1080 for a 24-megapixel photo), so its size would
+      // be wrong: use the sensor data's instead. A full-size preview (NEF) keeps its own, exact size.
+      if (full && width && height && Math.max(full.width, full.height) > 1.1 * Math.max(width, height)) {
+        const turned = orientation === 6 || orientation === 8;
+        width = turned ? full.height : full.width;
+        height = turned ? full.width : full.height;
+      }
+      return { thumbs, width, height, takenAt, metadata };
     } catch {
       // a JPEG sharp can't decode (lossless JPEG sensor data): try the next one
     }

@@ -14,14 +14,22 @@ const picker = () => (globalThis as { showSaveFilePicker?: SavePicker }).showSav
 export const canSaveZip = () => typeof picker() === "function";
 
 /**
+ * Local date and time to the second, as 2026-12-29-17-45-12, so zips saved on the same day don't
+ * overwrite each other. Hyphens, not colons: macOS and Windows don't allow colons in file names.
+ */
+function stamp(d: Date) {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}-${two(d.getMinutes())}-${two(d.getSeconds())}`;
+}
+
+/**
  * Asks where to save the zip. Must run straight from the click, before anything is awaited, or the
  * browser refuses. Null if the person cancelled.
  */
 export async function chooseZipFile(): Promise<Writable | null> {
-  const date = new Date().toISOString().slice(0, 10);
   try {
     const handle = await picker()!({
-      suggestedName: `files-${date}.zip`,
+      suggestedName: `files-${stamp(new Date())}.zip`,
       types: [{ description: "Zip archive", accept: { "application/zip": [".zip"] } }],
     });
     return await handle.createWritable();
