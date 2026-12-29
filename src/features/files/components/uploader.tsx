@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { ConfirmAction } from "@/components/primitives/confirm-action";
 import { TagInput } from "@/features/files/components/tag-input";
 import { ACCEPT, formatBytes, titleFromFilename, uploadProblem, type Collection } from "@/features/files/lib/shared";
 import { sha256, uploadApi, uploadParts } from "@/features/files/lib/upload";
@@ -157,6 +158,8 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
 
   const ready = items.filter(waiting).length;
   const finished = items.filter((i) => i.status === "done" || i.status === "duplicate").length;
+  // Everything not yet in the library: waiting, stopped, failed or rejected.
+  const unfinished = items.length - finished;
   const fresh = items.some((i) => i.status === "ready");
   const label = fresh ? "Upload" : items.some((i) => i.status === "stopped") ? "Resume" : "Retry";
 
@@ -261,6 +264,18 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
                   Stop
                 </button>
               </>
+            )}
+            {!busy && unfinished > 0 && (
+              <ConfirmAction
+                className="btn-secondary"
+                label={`Clear ${unfinished} not uploaded`}
+                confirmLabel={`Yes, remove ${unfinished} ${unfinished === 1 ? "file" : "files"} from the list`}
+                action={async () => {
+                  // Only the list is cleared: nothing has reached the library, and nothing there is touched.
+                  setItems((prev) => prev.filter((i) => i.status === "done" || i.status === "duplicate"));
+                  clearSettings();
+                }}
+              />
             )}
             {finished > 0 && (
               <button

@@ -11,6 +11,7 @@ import { processComic, processEpub } from "@/features/files/lib/archive";
 import { HEAD_BYTES, processAdobe, TAIL_BYTES } from "@/features/files/lib/adobe";
 import { processOffice } from "@/features/files/lib/office";
 import { processPdf } from "@/features/files/lib/pdf";
+import { processRaw, type RawInfo } from "@/features/files/lib/raw";
 import { processVideo } from "@/features/files/lib/video";
 import {
   abortMultipart,
@@ -30,6 +31,7 @@ import {
   COVER_FROM_ZIP,
   HASH_PATTERN,
   isImage,
+  isRaw,
   isVideo,
   OFFICE_ZIP,
   originalKey,
@@ -204,6 +206,18 @@ async function videoCover(hash: string, key: string): Promise<{ metadata: Record
   }
 }
 
+/** A raw photo's thumbnail, from the JPEG preview inside it, and its EXIF. One that can't be read is still kept. */
+async function rawCover(hash: string, source: ZipSource): Promise<RawInfo & { found: boolean }> {
+  try {
+    const raw = await processRaw(source);
+    if (raw.thumbs) await putThumbnails(hash, raw.thumbs);
+    return { ...raw, found: true };
+  } catch (e) {
+    console.error("rawCover", e);
+    return { thumbs: null, width: null, height: null, takenAt: null, metadata: {}, found: false };
+  }
+}
+
 /** Makes a file's thumbnails again: for files added before thumbnails existed, or with a bad one. */
 export async function generateThumbnail(id: string): Promise<{ error?: string }> {
   const { supabase } = await requireAdmin();
@@ -241,6 +255,17 @@ export async function generateThumbnail(id: string): Promise<{ error?: string }>
         refresh();
         return { error: "This file has no preview saved inside it. In Word, turn on “Save thumbnail” when saving." };
       }
+    } else if (isRaw(file!.mime_type)) {
+      const raw = await rawCover(file!.hash, s3Source(key, file!.size_bytes));
+      if (!raw.found) return { error: "Couldn't read this raw file. The server log has the reason." };
+      const update = {
+        metadata: { ...file!.metadata, ...raw.metadata, _thumbnail: !!raw.thumbs, _thumbAt: Date.now() },
+        ...(raw.width ? { width: raw.width, height: raw.height } : {}),
+        ...(raw.takenAt ? { taken_at: raw.takenAt } : {}),
+      };
+      check((await supabase.from("files").update(update).eq("id", id)).error);
+      refresh();
+      return raw.thumbs ? {} : { error: "This raw file has no preview inside it that can be read." };
     } else if (isVideo(file!.mime_type)) {
       const video = await videoCover(file!.hash, key);
       if (!video.metadata._thumbnail) return { error: "Couldn't take a frame from this video. The server log has the reason." };
@@ -305,7 +330,10 @@ export async function finalizeUpload(info: UploadInfo, batch: Batch, uploadId?: 
       await putThumbnails(info.hash, image);
     }
     const video = type.category === "video" ? await videoCover(info.hash, key) : null;
-    const coverMetadata = video
+    const raw = type.category === "raw" ? await rawCover(info.hash, data ? bufferSource(data) : s3Source(key, size)) : null;
+    const coverMetadata = raw
+      ? { ...raw.metadata, ...(raw.found ? { _thumbnail: !!raw.thumbs } : {}) }
+      : video
       ? video.metadata
       : type.mime === "application/pdf"
         ? await pdfThumbnails(info.hash, data ?? { url: await presignView(key) })
@@ -325,9 +353,9 @@ export async function finalizeUpload(info: UploadInfo, batch: Batch, uploadId?: 
         title: titleFromFilename(info.filename).slice(0, 200),
         mime_type: image?.mimeType ?? type.mime,
         size_bytes: size,
-        width: image?.width ?? video?.width ?? null,
-        height: image?.height ?? video?.height ?? null,
-        taken_at: image?.takenAt ?? null,
+        width: image?.width ?? video?.width ?? raw?.width ?? null,
+        height: image?.height ?? video?.height ?? raw?.height ?? null,
+        taken_at: image?.takenAt ?? raw?.takenAt ?? null,
         metadata: image?.metadata ?? coverMetadata,
       })
       .select("id")

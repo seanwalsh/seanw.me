@@ -2,6 +2,7 @@
 
 export const CATEGORIES = {
   image: "Images",
+  raw: "Raw photos",
   document: "Documents",
   design: "Design files",
   ebook: "Ebooks",
@@ -25,6 +26,9 @@ const BY_EXTENSION: Record<string, FileType> = {
   tif: type("image", "TIFF", "image/tiff"),
   tiff: type("image", "TIFF", "image/tiff"),
   svg: type("image", "SVG", "image/svg+xml"),
+  // Raw photos get their thumbnail from the JPEG preview inside them (lib/raw.ts). Any TIFF-based
+  // raw works the same way: CR2, ARW, DNG, PEF and others need only a line here.
+  nef: type("raw", "Nikon NEF", "image/x-nikon-nef"),
   pdf: type("document", "PDF", "application/pdf"),
   docx: type("document", "Word", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
   dotx: type("document", "Word template", "application/vnd.openxmlformats-officedocument.wordprocessingml.template"),
@@ -142,10 +146,11 @@ export const hasThumbnail = (file: Pick<FileRow, "mime_type" | "metadata">) =>
   (file.mime_type === "application/pdf" && file.metadata.Pages !== undefined && file.metadata._thumbnail !== false);
 
 export const isVideo = (mime: string) => typeOfMime(mime)?.category === "video";
+export const isRaw = (mime: string) => typeOfMime(mime)?.category === "raw";
 
 /** Types we can make a thumbnail for: images, videos, PDFs, archives whose cover is in the zip, zipped office files and Adobe files. */
 export const canHaveThumbnail = (mime: string) =>
-  isImage(mime) || isVideo(mime) || mime === "application/pdf" || mime in COVER_FROM_ZIP || OFFICE_ZIP.has(mime) || ADOBE_PREVIEW.has(mime);
+  isImage(mime) || isVideo(mime) || isRaw(mime) || mime === "application/pdf" || mime in COVER_FROM_ZIP || OFFICE_ZIP.has(mime) || ADOBE_PREVIEW.has(mime);
 
 export const ACCEPT = Object.keys(BY_EXTENSION).map((e) => `.${e}`).join(",");
 /**
