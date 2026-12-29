@@ -53,7 +53,8 @@ export function FileList({
   const [selected, setSelected] = useState<string[]>([]);
   const [undo, setUndo] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
-  const [failed, setFailed] = useState(false);
+  // What the last bulk action did, shown above the selection bar so it's in view wherever the page is scrolled.
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   const [regen, setRegen] = useState<Regen | null>(null);
   const stopRegen = useRef(false);
@@ -61,6 +62,12 @@ export function FileList({
   const stopDownload = useRef<AbortController | null>(null);
   // Leaving the page stops a zip in progress and throws the unfinished file away.
   useEffect(() => () => stopDownload.current?.abort(), []);
+  // A confirmation fades after a few seconds; a failure stays until dismissed or the next action.
+  useEffect(() => {
+    if (!notice?.ok) return;
+    const timer = setTimeout(() => setNotice(null), 5000);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   // Ignore selections for rows that have since left the list.
   const ids = selected.filter((id) => items.some((i) => i.id === id));
@@ -69,15 +76,19 @@ export function FileList({
   const toggleAll = () => setSelected(all ? [] : items.map((i) => i.id));
   const toggle = (id: string) => setSelected(ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]);
 
-  const run = (action: () => Promise<void>) =>
+  /** Runs a bulk action, then says what it did (`done`) or that it failed. */
+  const run = (action: () => Promise<void>, done?: string) =>
     start(async () => {
-      setFailed(false);
+      setNotice(null);
       try {
         await action();
+        if (done) setNotice({ ok: true, text: done });
       } catch {
-        setFailed(true);
+        setNotice({ ok: false, text: "That didn't work. Try again." });
       }
     });
+  const count = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
+  const collectionName = (id: string) => collections.find((c) => c.id === id)?.name ?? "the collection";
 
   // No confirmation: trashing can be undone.
   const trashFiles = (target: string[]) =>
@@ -162,11 +173,6 @@ export function FileList({
 
   return (
     <div className="space-y-3">
-      {failed && (
-        <p role="alert" className="text-sm text-danger">
-          That didn&apos;t work. Try again.
-        </p>
-      )}
       {undo.length > 0 && (
         <div role="status" className="card flex items-center justify-between gap-3 px-4 py-2 text-sm">
           Moved {undo.length} {undo.length === 1 ? "file" : "files"} to the trash.
@@ -345,100 +351,124 @@ export function FileList({
         </div>
       )}
 
-      {ids.length > 0 && (
-        <div
-          role="region"
-          aria-label="Selected files"
-          className="card sticky bottom-4 z-10 flex flex-wrap items-center gap-2 px-3 py-2 text-sm shadow-lg"
-        >
-          <span className="px-1 font-medium">
-            {ids.length} selected
-          </span>
-          <button type="button" className="btn-ghost px-2.5 py-1.5" onClick={() => setSelected([])}>
-            Clear
-          </button>
-          <span aria-hidden className="mx-1 h-6 w-px bg-border" />
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={downloading}
-            title={ids.length > 1 && !canSaveZip() ? "This browser can't save a zip, so each file downloads on its own" : undefined}
-            onClick={() => downloadFiles(ids)}
-          >
-            {ids.length > 1 && canSaveZip() ? "Download as zip" : "Download"}
-          </button>
-          {trash ? (
-            <button type="button" className="btn-secondary" disabled={pending} onClick={() => restore(ids)}>
-              Restore
-            </button>
-          ) : (
-            <>
-              <form
-                className="flex gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  run(async () => {
-                    await addTags(ids, tags.join(","));
-                    setTags([]);
-                  });
-                }}
-              >
-                <label htmlFor="bulk-tags" className="sr-only">
-                  Tags to add
-                </label>
-                <div className="w-48">
-                  <TagInput id="bulk-tags" value={tags} onChange={setTags} suggestions={allTags} disabled={pending} />
-                </div>
-                <button type="submit" className="btn-secondary" disabled={pending || !tags.length}>
-                  Add tags
-                </button>
-              </form>
-              {collections.length > 0 && (
-                <select
-                  aria-label="Add to collection"
-                  className="input w-auto"
-                  value=""
-                  disabled={pending}
-                  onChange={(e) => {
-                    const target = e.target.value;
-                    run(() => addToCollection(ids, target));
-                  }}
-                >
-                  <option value="">Add to collection…</option>
-                  {collections.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {collectionId && (
-                <button type="button" className="btn-secondary" disabled={pending} onClick={() => run(() => removeFromCollection(ids, collectionId))}>
-                  Remove from collection
-                </button>
-              )}
-              <button type="button" className="btn-secondary" disabled={pending} onClick={() => run(async () => { await setHidden(ids, true); setSelected([]); })}>
-                Hide
+      {/* Always rendered, so the notice is announced; it takes no space when there's no selection. */}
+      <div className="sticky bottom-4 z-10 !mt-0">
+        <div aria-live="polite" className="pointer-events-none absolute inset-x-0 bottom-full mb-2 flex justify-center">
+          {notice && (
+            <p
+              className={`card pointer-events-auto flex items-center gap-3 px-3 py-2 text-sm shadow-lg ${notice.ok ? "" : "border-danger text-danger"}`}
+            >
+              <span>
+                {notice.ok && (
+                  <span aria-hidden className="mr-1.5 text-success">
+                    ✓
+                  </span>
+                )}
+                {notice.text}
+              </span>
+              <button type="button" className="btn-ghost px-2 py-0.5" aria-label="Dismiss" onClick={() => setNotice(null)}>
+                ✕
               </button>
-              <button type="button" className="btn-secondary" disabled={pending} onClick={() => run(async () => { await setHidden(ids, false); setSelected([]); })}>
-                Unhide
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                disabled={pending || regen?.running || thumbable.length === 0}
-                title={thumbable.length < ids.length ? `${ids.length - thumbable.length} of these have no thumbnail type and are skipped` : undefined}
-                onClick={() => regenerate(thumbable)}
-              >
-                {regen?.running ? `Making thumbnails ${regen.done}/${regen.total}…` : "Regenerate thumbnails"}
-              </button>
-              <button type="button" className="btn-danger ml-auto" disabled={pending} onClick={() => trashFiles(ids)}>
-                Move to trash
-              </button>
-            </>
+            </p>
           )}
         </div>
-      )}
+        {ids.length > 0 && (
+          <div
+            role="region"
+            aria-label="Selected files"
+            className="card mt-3 flex flex-wrap items-center gap-2 px-3 py-2 text-sm shadow-lg"
+          >
+            <span className="px-1 font-medium">
+              {ids.length} selected
+            </span>
+            {pending && <span className="text-xs text-muted">Working…</span>}
+            <button type="button" className="btn-ghost px-2.5 py-1.5" onClick={() => setSelected([])}>
+              Clear
+            </button>
+            <span aria-hidden className="mx-1 h-6 w-px bg-border" />
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={downloading}
+              title={ids.length > 1 && !canSaveZip() ? "This browser can't save a zip, so each file downloads on its own" : undefined}
+              onClick={() => downloadFiles(ids)}
+            >
+              {ids.length > 1 && canSaveZip() ? "Download as zip" : "Download"}
+            </button>
+            {trash ? (
+              <button type="button" className="btn-secondary" disabled={pending} onClick={() => restore(ids)}>
+                Restore
+              </button>
+            ) : (
+              <>
+                <form
+                  className="flex gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const added = tags.join(", ");
+                    run(async () => {
+                      await addTags(ids, tags.join(","));
+                      setTags([]);
+                    }, `Added ${tags.length === 1 ? "tag" : "tags"} ${added} to ${count(ids.length)}`);
+                  }}
+                >
+                  <label htmlFor="bulk-tags" className="sr-only">
+                    Tags to add
+                  </label>
+                  <div className="w-48">
+                    <TagInput id="bulk-tags" value={tags} onChange={setTags} suggestions={allTags} disabled={pending} />
+                  </div>
+                  <button type="submit" className="btn-secondary" disabled={pending || !tags.length}>
+                    Add tags
+                  </button>
+                </form>
+                {collections.length > 0 && (
+                  <select
+                    aria-label="Add to collection"
+                    className="input w-auto"
+                    value=""
+                    disabled={pending}
+                    onChange={(e) => {
+                      const target = e.target.value;
+                      run(() => addToCollection(ids, target), `Added ${count(ids.length)} to ${collectionName(target)}`);
+                    }}
+                  >
+                    <option value="">Add to collection…</option>
+                    {collections.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {collectionId && (
+                  <button type="button" className="btn-secondary" disabled={pending} onClick={() => run(() => removeFromCollection(ids, collectionId), `Removed ${count(ids.length)} from ${collectionName(collectionId)}`)}>
+                    Remove from collection
+                  </button>
+                )}
+                <button type="button" className="btn-secondary" disabled={pending} onClick={() => run(async () => { await setHidden(ids, true); setSelected([]); }, `Hid ${count(ids.length)}`)}>
+                  Hide
+                </button>
+                <button type="button" className="btn-secondary" disabled={pending} onClick={() => run(async () => { await setHidden(ids, false); setSelected([]); }, `Unhid ${count(ids.length)}`)}>
+                  Unhide
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={pending || regen?.running || thumbable.length === 0}
+                  title={thumbable.length < ids.length ? `${ids.length - thumbable.length} of these have no thumbnail type and are skipped` : undefined}
+                  onClick={() => regenerate(thumbable)}
+                >
+                  {regen?.running ? `Making thumbnails ${regen.done}/${regen.total}…` : "Regenerate thumbnails"}
+                </button>
+                <button type="button" className="btn-danger ml-auto" disabled={pending} onClick={() => trashFiles(ids)}>
+                  Move to trash
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
