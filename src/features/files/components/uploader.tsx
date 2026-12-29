@@ -54,7 +54,12 @@ export function Uploader({ collections, collectionId, allTags }: Props) {
   };
 
   const update = (key: number, patch: Partial<Item>) =>
-    setItems((prev) => prev.map((i) => (i.key === key ? { ...i, ...patch } : i)));
+    setItems((prev) => {
+      const next = prev.map((i) => (i.key === key ? { ...i, ...patch } : i));
+      if (patch.status !== "done" && patch.status !== "duplicate") return next;
+      // A file that's finished, uploaded or already in the library, drops to the bottom so what's left stays at the top.
+      return [...next.filter((i) => i.key !== key), ...next.filter((i) => i.key === key)];
+    });
 
   /** Returns whether the file made it in. A failure stays in the list so Upload can retry it. */
   async function uploadOne({ key, file }: Item, signal: AbortSignal): Promise<boolean> {
